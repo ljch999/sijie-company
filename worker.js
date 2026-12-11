@@ -2,6 +2,7 @@ const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
 const POSITION_USDT = 100;
+const LEVERAGE = 2;
 
 export default {
   async scheduled(event, env, ctx) {
@@ -83,19 +84,19 @@ async function runArbitrage(env) {
       const absRate = Math.abs(rate * 100);
       if (absRate <= COST_PCT) return;
       const netPct = absRate - COST_PCT;
-      if (!best || netPct > best.netPct) {
-        best = { pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, dir: rate > 0 ? 'short_fut' : 'long_fut' };
+      // 2倍杠杆后的资金回报
+      const leveragedPct = netPct * LEVERAGE;
+      if (!best || leveragedPct > best.leveragedPct) {
+        best = { pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut' };
       }
     });
     if (!best) return { ok: true, msg: 'no opportunity' };
 
-    // 先设置保证金模式为逐仓
-    await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
-      mode: 'ISOLATED',
-      contract: best.pair
-    }));
+    // 设置逐仓 + 2倍杠杆
+    await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
-    const qty = (POSITION_USDT / best.spotPrice).toFixed(2);
+    const notional = POSITION_USDT * LEVERAGE;
+    const qty = (notional / best.spotPrice).toFixed(2);
     const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
 
     const futBody = JSON.stringify({
