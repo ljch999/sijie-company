@@ -7,6 +7,7 @@ const OPEN_BEFORE_SEC = 90;
 let tradingEnabled = false;
 let openedPositions = {};
 let startBalance = null;
+let lastRebalance = null;
 
 export default {
   async scheduled(event, env, ctx) {
@@ -20,15 +21,17 @@ export default {
     }
     if (url.pathname === '/toggle') {
       tradingEnabled = url.searchParams.get('on') === '1';
+      let rebalanceResult = null;
       if (tradingEnabled) {
-        await rebalance(env);
+        rebalanceResult = await rebalance(env);
+        lastRebalance = rebalanceResult;
         const b = await getBalance(env);
         if (b.ok) startBalance = parseFloat(b.total);
       }
-      return new Response(JSON.stringify({ ok: true, enabled: tradingEnabled }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ ok: true, enabled: tradingEnabled, rebalance: rebalanceResult }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/status') {
-      return new Response(JSON.stringify({ enabled: tradingEnabled, positions: Object.keys(openedPositions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ enabled: tradingEnabled, positions: Object.keys(openedPositions), lastRebalance }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/balance') {
       const balance = await getBalance(env);
@@ -36,6 +39,10 @@ export default {
         balance.pnl = (parseFloat(balance.total) - startBalance).toFixed(1);
       }
       return new Response(JSON.stringify(balance), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    }
+    if (url.pathname === '/rebalance') {
+      const result = await rebalance(env);
+      return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (target) {
       try {
@@ -91,7 +98,8 @@ async function gateRequest(env, method, path, bodyStr, query) {
     headers: { 'KEY': env.GATE_API_KEY, 'Timestamp': ts, 'SIGN': sign, 'Content-Type': 'application/json' },
     body: bodyStr || undefined
   });
-  return res.json();
+  const text = await res.text();
+  try { return JSON.parse(text); } catch { return { raw: text, status: res.status }; }
 }
 
 async function getBalance(env) {
@@ -113,15 +121,15 @@ async function getBalance(env) {
 
 async function rebalance(env) {
   const b = await getBalance(env);
-  if (!b.ok) return;
+  if (!b.ok) return { ok: false, error: 'balance failed', detail: b };
   const total = b.spotRaw + b.futRaw;
   const half = total / 2;
   const diff = b.spotRaw - half;
-  if (Math.abs(diff) < 0.5) return;
+  if (Math.abs(diff) < 0.1) return { ok: true, msg: 'already balanced', spot: b.spot, fut: b.fut };
 
+  let transferResult;
   if (diff > 0) {
-    // 现货多，转到永续
-    await gateRequest(env, 'POST', '/wallet/transfers', JSON.stringify({
+    transferResult = await gateRequest(env, 'POST', '/wallet/transfers', JSON.stringify({
       currency: 'USDT',
       from: 'spot',
       to: 'futures',
@@ -129,8 +137,7 @@ async function rebalance(env) {
       settle: 'usdt'
     }));
   } else {
-    // 永续多，转到现货
-    await gateRequest(env, 'POST', '/wallet/transfers', JSON.stringify({
+    transferResult = await gateRequest(env, 'POST', '/wallet/transfers', JSON.stringify({
       currency: 'USDT',
       from: 'futures',
       to: 'spot',
@@ -138,6 +145,7 @@ async function rebalance(env) {
       settle: 'usdt'
     }));
   }
+  return { ok: true, transferred: diff.toFixed(2), result: transferResult, before: { spot: b.spot, fut: b.fut } };
 }
 
 async function closePositions(env) {
@@ -162,8 +170,8 @@ async function runArbitrage(env) {
 
   if (secsToSettle > 3600 && Object.keys(openedPositions).length > 0) {
     const closed = await closePositions(env);
-    await rebalance(env);
-    return { ok: true, msg: 'closed and rebalanced', closed };
+    const reb = await rebalance(env);
+    return { ok: true, msg: 'closed and rebalanced', closed, reb };
   }
 
   if (secsToSettle > OPEN_BEFORE_SEC) {
@@ -175,12 +183,12 @@ async function runArbitrage(env) {
   }
 
   try {
-    await rebalance(env);
+    const reb = await rebalance(env);
     const balance = await getBalance(env);
     if (!balance.ok) return { ok: false, msg: 'balance error' };
 
     const totalUsdt = parseFloat(balance.total);
-    if (totalUsdt < 10) return { ok: false, msg: 'insufficient balance' };
+    if (totalUsdt < 5) return { ok: false, msg: 'insufficient balance' };
 
     const halfUsdt = totalUsdt / 2;
 
@@ -207,7 +215,7 @@ async function runArbitrage(env) {
         best = { pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut' };
       }
     });
-    if (!best) return { ok: true, msg: 'no opportunity', secsToSettle };
+    if (!best) return { ok: true, msg: 'no opportunity', secsToSettle, reb };
 
     await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
