@@ -150,9 +150,7 @@ async function runArbitrage(env) {
     const totalUsdt = parseFloat(balance.total);
     if (totalUsdt < 10) return { ok: false, msg: 'insufficient balance' };
 
-    // 一半现货一半永续，复利用总资金
-    const halfUsdt = totalUsdt / 2;
-
+    // 用全部资金套利
     const [spotRes, futRes] = await Promise.all([
       fetch(GATE_HOST + PREFIX + '/spot/tickers'),
       fetch(GATE_HOST + PREFIX + '/futures/usdt/tickers')
@@ -180,10 +178,8 @@ async function runArbitrage(env) {
 
     await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
-    // 永续用一半资金 * 杠杆，现货用一半
-    const futNotional = halfUsdt * LEVERAGE;
-    const spotNotional = halfUsdt;
-    const qty = (spotNotional / best.spotPrice).toFixed(2);
+    // 全部资金开仓（永续用杠杆，现货用全部）
+    const qty = (totalUsdt / best.spotPrice).toFixed(2);
     const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
     const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
@@ -196,7 +192,7 @@ async function runArbitrage(env) {
     ]);
 
     openedPositions[best.pair] = { futSize, spotSide, qty };
-    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: halfUsdt.toFixed(1) };
+    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: totalUsdt.toFixed(1) };
   } catch (e) {
     return { ok: false, error: e.message };
   }
