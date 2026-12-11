@@ -173,7 +173,7 @@ async function loadStatus() {
 
 async function loadBalance() {
   try {
-    const res = await fetch(WORKER + '/balance');
+    const res = await fetch(WORKER + '/balance?t=' + Date.now());
     const data = await res.json();
     const total = parseFloat(data.total || data.usdt || 0);
     if (total > 0) {
@@ -334,7 +334,7 @@ loadStatus();
 loadBalance();
 fetchData();
 setInterval(fetchData, 2000);
-setInterval(loadBalance, 10000);
+setInterval(loadBalance, 2000);
 </script>
 </body>
 </html>
