@@ -143,9 +143,6 @@ async function runArbitrage(env) {
       contract: best.pair
     }));
 
-    // 等待一下
-    await new Promise(r => setTimeout(r, 500));
-
     const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
     const spotBody = JSON.stringify({
       currency_pair: best.pair,
@@ -153,7 +150,7 @@ async function runArbitrage(env) {
       amount: qtyStr,
       type: 'market',
       time_in_force: 'ioc',
-      account: 'spot'
+      account: 'unified'
     });
 
     const [futOrder, spotOrder] = await Promise.all([
