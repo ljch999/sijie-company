@@ -125,6 +125,11 @@ function getMinOrderValue(pair, price) {
   return info.sizeMin * info.quanto * price;
 }
 
+async function setLeverage(env, contract) {
+  const query = 'margin_mode=isolated&dual_side=dual_short&leverage=' + LEVERAGE;
+  return await gateRequest(env, 'POST', '/futures/usdt/positions/' + contract + '/set_leverage', '', query);
+}
+
 async function closePositions(env) {
   const positions = await getPositions(env);
   const results = [];
@@ -208,6 +213,8 @@ async function runArbitrage(env) {
         mode: 'ISOLATED',
         contract: best.pair
       }));
+
+      await setLeverage(env, best.pair);
 
       const futBody = JSON.stringify({
         contract: best.pair,
