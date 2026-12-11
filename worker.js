@@ -2,7 +2,7 @@ const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
 const LEVERAGE = 2;
-const OPEN_BEFORE_SEC = 90;
+const OPEN_BEFORE_SEC = 999999;
 const MAX_MIN_ORDER = 5;
 
 let contractInfo = {};
@@ -18,17 +18,9 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
-    if (url.pathname === '/status') {
-      const positions = await getPositions(env);
-      return new Response(JSON.stringify({ enabled: true, positions: Object.keys(positions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
-    }
-    if (url.pathname === '/balance') {
-      try {
-        const balance = await getBalance(env);
-        return new Response(JSON.stringify(balance), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
-      } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
-      }
+    if (url.pathname === '/run') {
+      const result = await runArbitrage(env);
+      return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (target) {
       try {
@@ -39,26 +31,16 @@ export default {
         return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       }
     }
-    if (url.pathname === '/run') {
-      const result = await runArbitrage(env);
-      return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
-    }
     return new Response('ok');
   }
 };
 
 async function getPositions(env) {
-  if (env.STATE) {
-    try { return await env.STATE.get('positions', 'json') || {}; } catch { return memPositions; }
-  }
   return memPositions;
 }
 
 async function savePositions(env, positions) {
   memPositions = positions;
-  if (env.STATE) {
-    try { await env.STATE.put('positions', JSON.stringify(positions)); } catch {}
-  }
 }
 
 function getSecondsToSettle() {
@@ -118,7 +100,7 @@ async function getBalance(env) {
       const futUsdt = fut.total ? parseFloat(fut.total) : 0;
       total = spotUsdt + futUsdt;
     }
-    return { ok: true, total: total.toFixed(1), spot: total.toFixed(1), fut: '0.0' };
+    return { ok: true, total: total.toFixed(1) };
   } catch (e) {
     return { ok: false, error: e.message };
   }
@@ -144,16 +126,6 @@ function getMinOrderValue(pair, price) {
 
 async function runArbitrage(env) {
   if (!env.GATE_API_KEY || !env.GATE_API_SECRET) return { ok: false, msg: 'no key' };
-  const secsToSettle = getSecondsToSettle();
-  const positions = await getPositions(env);
-
-  if (secsToSettle > OPEN_BEFORE_SEC && Object.keys(positions).length === 0) {
-    return { ok: true, msg: 'waiting', secsToSettle };
-  }
-
-  if (Object.keys(positions).length > 0) {
-    return { ok: true, msg: 'already opened', positions: Object.keys(positions) };
-  }
 
   try {
     await loadContractInfo();
@@ -187,10 +159,9 @@ async function runArbitrage(env) {
       const absRate = Math.abs(rate * 100);
       if (absRate <= COST_PCT) return;
       const netPct = absRate - COST_PCT;
-      const leveragedPct = netPct * LEVERAGE;
-      candidates.push({ pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut', minOrder });
+      candidates.push({ pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, dir: rate > 0 ? 'short_fut' : 'long_fut', minOrder });
     });
-    candidates.sort((a, b) => b.leveragedPct - a.leveragedPct);
+    candidates.sort((a, b) => b.netPct - a.netPct);
 
     if (candidates.length === 0) return { ok: true, msg: 'no opportunity' };
 
@@ -198,7 +169,6 @@ async function runArbitrage(env) {
     for (const best of candidates.slice(0, 3)) {
       if (useUsdt < best.minOrder) continue;
 
-      // 设置逐仓模式
       await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
         mode: 'ISOLATED',
         contract: best.pair
@@ -218,8 +188,6 @@ async function runArbitrage(env) {
       ]);
 
       if (futOrder.id && spotOrder.id) {
-        positions[best.pair] = { futSize, spotSide, qty: qtyStr };
-        await savePositions(env, positions);
         return { ok: true, msg: 'opened', best, futOrder, spotOrder, used: useUsdt.toFixed(1) };
       }
       errors.push({ pair: best.pair, futOrder, spotOrder });
