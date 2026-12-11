@@ -113,6 +113,7 @@ async function runArbitrage(env) {
     const spotMap = {};
     spot.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
 
+    // 只做资金费为正的：买现货 + 空永续
     let candidates = [];
     fut.forEach(f => {
       if (!f.contract || !f.last || f.funding_rate == null) return;
@@ -122,22 +123,19 @@ async function runArbitrage(env) {
       const minOrder = getMinOrderValue(pair, price);
       if (minOrder > MAX_MIN_ORDER) return;
       const rate = parseFloat(f.funding_rate);
-      const absRate = Math.abs(rate * 100);
-      if (absRate <= COST_PCT) return;
-      const netPct = absRate - COST_PCT;
-      candidates.push({ pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, dir: rate > 0 ? 'short_fut' : 'long_fut', minOrder });
+      if (rate <= 0) return;
+      const ratePct = rate * 100;
+      if (ratePct <= COST_PCT) return;
+      const netPct = ratePct - COST_PCT;
+      candidates.push({ pair, spotPrice: spotMap[pair], ratePct, netPct, minOrder });
     });
     candidates.sort((a, b) => b.netPct - a.netPct);
 
-    if (candidates.length === 0) return { ok: true, msg: 'no opportunity' };
+    if (candidates.length === 0) return { ok: true, msg: 'no positive funding opportunity' };
 
     const best = candidates[0];
     const coinQty = useUsdt / best.spotPrice;
-    const futSize = best.dir === 'short_fut' ? -Math.round(coinQty) : Math.round(coinQty);
-    const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
-
-    // 现货市价单：buy 的 amount 是 USDT，sell 的 amount 是币数量
-    const spotAmount = spotSide === 'buy' ? useUsdt.toFixed(2) : coinQty.toFixed(2);
+    const futSize = -Math.round(coinQty);
 
     // 设置逐仓
     await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
@@ -148,8 +146,8 @@ async function runArbitrage(env) {
     const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
     const spotBody = JSON.stringify({
       currency_pair: best.pair,
-      side: spotSide,
-      amount: spotAmount,
+      side: 'buy',
+      amount: useUsdt.toFixed(2),
       type: 'market',
       time_in_force: 'ioc',
       account: 'unified'
@@ -166,7 +164,6 @@ async function runArbitrage(env) {
       best,
       futOrder,
       spotOrder,
-      spotAmount,
       futSize,
       used: useUsdt
     };
