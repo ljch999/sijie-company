@@ -1,10 +1,10 @@
 // Gate 套利后台自动下单
-// Cloudflare Worker Secret 需要设置:
-// GATE_API_KEY, GATE_API_SECRET
+// Secret: GATE_API_KEY, GATE_API_SECRET
 
-const GATE_API = 'https://api.gateio.ws/api/v4';
+const GATE_HOST = 'https://api.gateio.ws';
+const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
-const POSITION_USDT = 100; // 每次开仓金额，可改
+const POSITION_USDT = 100;
 
 export default {
   async scheduled(event, env, ctx) {
@@ -54,21 +54,13 @@ export default {
   }
 };
 
-async function sign(secret, method, path, query, body) {
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const hashedBody = await sha512(body || '');
-  const signStr = [method, path, query || '', hashedBody, timestamp].join('\n');
-  const signature = await hmacSha512(secret, signStr);
-  return { timestamp, signature };
-}
-
-async function sha512(text) {
+async function sha512Hex(text) {
   const data = new TextEncoder().encode(text);
   const hash = await crypto.subtle.digest('SHA-512', data);
   return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function hmacSha512(secret, text) {
+async function hmacSha512Hex(secret, text) {
   const key = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(secret),
@@ -80,18 +72,24 @@ async function hmacSha512(secret, text) {
   return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function gateRequest(env, method, path, query, body) {
-  const { timestamp, signature } = await sign(env.GATE_API_SECRET, method, path, query, body);
-  const url = GATE_API + path + (query ? '?' + query : '');
+async function gateRequest(env, method, path, query, bodyStr) {
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const hashedBody = await sha512Hex(bodyStr || '');
+  const signPath = PREFIX + path;
+  const signStr = [method, signPath, query || '', hashedBody, timestamp].join('\n');
+  const signature = await hmacSha512Hex(env.GATE_API_SECRET, signStr);
+
+  const url = GATE_HOST + signPath + (query ? '?' + query : '');
   const res = await fetch(url, {
     method,
     headers: {
       'KEY': env.GATE_API_KEY,
       'Timestamp': timestamp,
       'SIGN': signature,
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      'Accept': 'application/json'
     },
-    body: body || undefined
+    body: bodyStr || undefined
   });
   return res.json();
 }
@@ -103,8 +101,8 @@ async function runArbitrage(env) {
 
   try {
     const [spotRes, futRes] = await Promise.all([
-      fetch(GATE_API + '/spot/tickers'),
-      fetch(GATE_API + '/futures/usdt/tickers')
+      fetch(GATE_HOST + PREFIX + '/spot/tickers'),
+      fetch(GATE_HOST + PREFIX + '/futures/usdt/tickers')
     ]);
     const spot = await spotRes.json();
     const fut = await futRes.json();
@@ -135,37 +133,30 @@ async function runArbitrage(env) {
 
     if (!best) return { ok: true, msg: '暂无利润机会' };
 
-    // 计算下单数量
-    const qty = (POSITION_USDT / best.spotPrice).toFixed(4);
+    const qty = (POSITION_USDT / best.spotPrice).toFixed(2);
 
-    // 下单（示例，实际使用需确认风险）
-    // 永续单
-    const futSide = best.dir === 'short_fut_long_spot' ? 'sell' : 'buy';
-    const futOrder = await gateRequest(env, 'POST', '/futures/usdt/orders', '', JSON.stringify({
+    // 永续下单
+    const futSize = best.dir === 'short_fut_long_spot' ? -Math.abs(parseFloat(qty)) : Math.abs(parseFloat(qty));
+    const futBody = JSON.stringify({
       contract: best.pair,
-      size: futSide === 'sell' ? -Math.abs(parseFloat(qty)) : Math.abs(parseFloat(qty)),
+      size: futSize,
       price: '0',
       tif: 'ioc'
-    }));
+    });
+    const futOrder = await gateRequest(env, 'POST', '/futures/usdt/orders', '', futBody);
 
-    // 现货单
+    // 现货下单
     const spotSide = best.dir === 'short_fut_long_spot' ? 'buy' : 'sell';
-    const spotOrder = await gateRequest(env, 'POST', '/spot/orders', '', JSON.stringify({
+    const spotBody = JSON.stringify({
       currency_pair: best.pair,
       side: spotSide,
       amount: qty,
-      price: '0',
       type: 'market',
       account: 'spot'
-    }));
+    });
+    const spotOrder = await gateRequest(env, 'POST', '/spot/orders', '', spotBody);
 
-    return {
-      ok: true,
-      msg: '已下单',
-      best,
-      futOrder,
-      spotOrder
-    };
+    return { ok: true, msg: '已下单', best, futOrder, spotOrder };
 
   } catch (e) {
     return { ok: false, error: e.message };
