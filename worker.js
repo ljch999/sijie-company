@@ -20,7 +20,8 @@ export default {
     }
     if (url.pathname === '/toggle') {
       tradingEnabled = url.searchParams.get('on') === '1';
-      if (tradingEnabled && !startBalance) {
+      if (tradingEnabled) {
+        await rebalance(env);
         const b = await getBalance(env);
         if (b.ok) startBalance = parseFloat(b.total);
       }
@@ -104,9 +105,38 @@ async function getBalance(env) {
     }
     const futUsdt = fut.total ? parseFloat(fut.total) : 0;
     const total = spotUsdt + futUsdt;
-    return { ok: true, total: total.toFixed(1), spot: spotUsdt.toFixed(1), fut: futUsdt.toFixed(1) };
+    return { ok: true, total: total.toFixed(1), spot: spotUsdt.toFixed(1), fut: futUsdt.toFixed(1), spotRaw: spotUsdt, futRaw: futUsdt };
   } catch (e) {
     return { ok: false, error: e.message };
+  }
+}
+
+async function rebalance(env) {
+  const b = await getBalance(env);
+  if (!b.ok) return;
+  const total = b.spotRaw + b.futRaw;
+  const half = total / 2;
+  const diff = b.spotRaw - half;
+  if (Math.abs(diff) < 0.5) return;
+
+  if (diff > 0) {
+    // 现货多，转到永续
+    await gateRequest(env, 'POST', '/wallet/transfers', JSON.stringify({
+      currency: 'USDT',
+      from: 'spot',
+      to: 'futures',
+      amount: diff.toFixed(2),
+      settle: 'usdt'
+    }));
+  } else {
+    // 永续多，转到现货
+    await gateRequest(env, 'POST', '/wallet/transfers', JSON.stringify({
+      currency: 'USDT',
+      from: 'futures',
+      to: 'spot',
+      amount: Math.abs(diff).toFixed(2),
+      settle: 'usdt'
+    }));
   }
 }
 
@@ -132,7 +162,8 @@ async function runArbitrage(env) {
 
   if (secsToSettle > 3600 && Object.keys(openedPositions).length > 0) {
     const closed = await closePositions(env);
-    return { ok: true, msg: 'closed after settle', closed };
+    await rebalance(env);
+    return { ok: true, msg: 'closed and rebalanced', closed };
   }
 
   if (secsToSettle > OPEN_BEFORE_SEC) {
@@ -144,13 +175,15 @@ async function runArbitrage(env) {
   }
 
   try {
+    await rebalance(env);
     const balance = await getBalance(env);
     if (!balance.ok) return { ok: false, msg: 'balance error' };
 
     const totalUsdt = parseFloat(balance.total);
     if (totalUsdt < 10) return { ok: false, msg: 'insufficient balance' };
 
-    // 用全部资金套利
+    const halfUsdt = totalUsdt / 2;
+
     const [spotRes, futRes] = await Promise.all([
       fetch(GATE_HOST + PREFIX + '/spot/tickers'),
       fetch(GATE_HOST + PREFIX + '/futures/usdt/tickers')
@@ -178,8 +211,7 @@ async function runArbitrage(env) {
 
     await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
-    // 全部资金开仓（永续用杠杆，现货用全部）
-    const qty = (totalUsdt / best.spotPrice).toFixed(2);
+    const qty = (halfUsdt / best.spotPrice).toFixed(2);
     const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
     const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
@@ -192,7 +224,7 @@ async function runArbitrage(env) {
     ]);
 
     openedPositions[best.pair] = { futSize, spotSide, qty };
-    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: totalUsdt.toFixed(1) };
+    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: halfUsdt.toFixed(1) };
   } catch (e) {
     return { ok: false, error: e.message };
   }
