@@ -73,10 +73,10 @@ async function hmacSha512Hex(secret, text) {
 }
 
 async function gateRequest(env, method, path, query, bodyStr) {
-  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const timestamp = (Date.now() / 1000).toString();
   const hashedBody = await sha512Hex(bodyStr || '');
   const signPath = PREFIX + path;
-  const signStr = [method, signPath, query || '', hashedBody, timestamp].join('\n');
+  const signStr = method + '\n' + signPath + '\n' + (query || '') + '\n' + hashedBody + '\n' + timestamp;
   const signature = await hmacSha512Hex(env.GATE_API_SECRET, signStr);
 
   const url = GATE_HOST + signPath + (query ? '?' + query : '');
@@ -135,7 +135,6 @@ async function runArbitrage(env) {
 
     const qty = (POSITION_USDT / best.spotPrice).toFixed(2);
 
-    // 永续下单
     const futSize = best.dir === 'short_fut_long_spot' ? -Math.abs(parseFloat(qty)) : Math.abs(parseFloat(qty));
     const futBody = JSON.stringify({
       contract: best.pair,
@@ -145,7 +144,6 @@ async function runArbitrage(env) {
     });
     const futOrder = await gateRequest(env, 'POST', '/futures/usdt/orders', '', futBody);
 
-    // 现货下单
     const spotSide = best.dir === 'short_fut_long_spot' ? 'buy' : 'sell';
     const spotBody = JSON.stringify({
       currency_pair: best.pair,
