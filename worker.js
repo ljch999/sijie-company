@@ -3,8 +3,10 @@ const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
 const POSITION_USDT = 100;
 const LEVERAGE = 2;
+const OPEN_BEFORE_SEC = 90;
 
 let tradingEnabled = false;
+let openedPositions = {};
 
 export default {
   async scheduled(event, env, ctx) {
@@ -21,7 +23,7 @@ export default {
       return new Response(JSON.stringify({ ok: true, enabled: tradingEnabled }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/status') {
-      return new Response(JSON.stringify({ enabled: tradingEnabled }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ enabled: tradingEnabled, positions: Object.keys(openedPositions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (target) {
       try {
@@ -40,6 +42,18 @@ export default {
     return new Response('ok');
   }
 };
+
+function getSecondsToSettle() {
+  const now = new Date();
+  const utcHour = now.getUTCHours();
+  const nextHours = [0, 8, 16, 24];
+  let next = nextHours.find(h => h > utcHour);
+  if (next === undefined) next = 24;
+  const settle = new Date(now);
+  settle.setUTCHours(next === 24 ? 0 : next, 0, 0, 0);
+  if (next === 24) settle.setUTCDate(settle.getUTCDate() + 1);
+  return Math.floor((settle - now) / 1000);
+}
 
 async function sha512Hex(text) {
   const hash = await crypto.subtle.digest('SHA-512', new TextEncoder().encode(text));
@@ -68,8 +82,52 @@ async function gateRequest(env, method, path, bodyStr, query) {
   return res.json();
 }
 
+async function closePositions(env) {
+  const results = [];
+  for (const pair of Object.keys(openedPositions)) {
+    const pos = openedPositions[pair];
+    // 平永续
+    const futClose = await gateRequest(env, 'POST', '/futures/usdt/orders', JSON.stringify({
+      contract: pair,
+      size: -pos.futSize,
+      price: '0',
+      tif: 'ioc',
+      reduce_only: true
+    }));
+    // 平现货
+    const spotClose = await gateRequest(env, 'POST', '/spot/orders', JSON.stringify({
+      currency_pair: pair,
+      side: pos.spotSide === 'buy' ? 'sell' : 'buy',
+      amount: pos.qty,
+      type: 'market',
+      time_in_force: 'ioc',
+      account: 'spot'
+    }));
+    results.push({ pair, futClose, spotClose });
+    delete openedPositions[pair];
+  }
+  return results;
+}
+
 async function runArbitrage(env) {
   if (!env.GATE_API_KEY || !env.GATE_API_SECRET) return { ok: false, msg: 'no key' };
+  const secsToSettle = getSecondsToSettle();
+
+  // 结算后平仓
+  if (secsToSettle > 3600 && Object.keys(openedPositions).length > 0) {
+    const closed = await closePositions(env);
+    return { ok: true, msg: 'closed after settle', closed };
+  }
+
+  // 只在结算前90秒内开仓
+  if (secsToSettle > OPEN_BEFORE_SEC) {
+    return { ok: true, msg: 'waiting', secsToSettle };
+  }
+
+  if (Object.keys(openedPositions).length > 0) {
+    return { ok: true, msg: 'already opened', secsToSettle };
+  }
+
   try {
     const [spotRes, futRes] = await Promise.all([
       fetch(GATE_HOST + PREFIX + '/spot/tickers'),
@@ -94,25 +152,26 @@ async function runArbitrage(env) {
         best = { pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut' };
       }
     });
-    if (!best) return { ok: true, msg: 'no opportunity' };
+    if (!best) return { ok: true, msg: 'no opportunity', secsToSettle };
 
     await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
     const notional = POSITION_USDT * LEVERAGE;
     const qty = (notional / best.spotPrice).toFixed(2);
     const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
+    const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
     const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
-    const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
     const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qty, type: 'market', time_in_force: 'ioc', account: 'spot' });
 
-    // 同时下单
     const [futOrder, spotOrder] = await Promise.all([
       gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
       gateRequest(env, 'POST', '/spot/orders', spotBody)
     ]);
 
-    return { ok: true, msg: 'done', best, futOrder, spotOrder };
+    openedPositions[best.pair] = { futSize, spotSide, qty };
+
+    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle };
   } catch (e) {
     return { ok: false, error: e.message };
   }
