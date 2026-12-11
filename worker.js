@@ -7,7 +7,6 @@ const OPEN_BEFORE_SEC = 90;
 let tradingEnabled = false;
 let openedPositions = {};
 let startBalance = null;
-let lastRebalance = null;
 
 export default {
   async scheduled(event, env, ctx) {
@@ -21,17 +20,14 @@ export default {
     }
     if (url.pathname === '/toggle') {
       tradingEnabled = url.searchParams.get('on') === '1';
-      let rebalanceResult = null;
-      if (tradingEnabled) {
-        rebalanceResult = await rebalance(env);
-        lastRebalance = rebalanceResult;
+      if (tradingEnabled && !startBalance) {
         const b = await getBalance(env);
         if (b.ok) startBalance = parseFloat(b.total);
       }
-      return new Response(JSON.stringify({ ok: true, enabled: tradingEnabled, rebalance: rebalanceResult }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ ok: true, enabled: tradingEnabled }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/status') {
-      return new Response(JSON.stringify({ enabled: tradingEnabled, positions: Object.keys(openedPositions), lastRebalance }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ enabled: tradingEnabled, positions: Object.keys(openedPositions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/balance') {
       const balance = await getBalance(env);
@@ -39,10 +35,6 @@ export default {
         balance.pnl = (parseFloat(balance.total) - startBalance).toFixed(1);
       }
       return new Response(JSON.stringify(balance), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
-    }
-    if (url.pathname === '/rebalance') {
-      const result = await rebalance(env);
-      return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (target) {
       try {
@@ -104,48 +96,27 @@ async function gateRequest(env, method, path, bodyStr, query) {
 
 async function getBalance(env) {
   try {
-    const spot = await gateRequest(env, 'GET', '/spot/accounts', '');
-    const fut = await gateRequest(env, 'GET', '/futures/usdt/accounts', '');
-    let spotUsdt = 0;
-    if (Array.isArray(spot)) {
-      const u = spot.find(a => a.currency === 'USDT');
-      if (u) spotUsdt = parseFloat(u.available) + parseFloat(u.locked || 0);
+    // 统一账户查总资金
+    const unified = await gateRequest(env, 'GET', '/unified/accounts', '');
+    let total = 0;
+    if (unified && unified.total) {
+      total = parseFloat(unified.total);
+    } else {
+      // 回退到现货+永续
+      const spot = await gateRequest(env, 'GET', '/spot/accounts', '');
+      const fut = await gateRequest(env, 'GET', '/futures/usdt/accounts', '');
+      let spotUsdt = 0;
+      if (Array.isArray(spot)) {
+        const u = spot.find(a => a.currency === 'USDT');
+        if (u) spotUsdt = parseFloat(u.available) + parseFloat(u.locked || 0);
+      }
+      const futUsdt = fut.total ? parseFloat(fut.total) : 0;
+      total = spotUsdt + futUsdt;
     }
-    const futUsdt = fut.total ? parseFloat(fut.total) : 0;
-    const total = spotUsdt + futUsdt;
-    return { ok: true, total: total.toFixed(1), spot: spotUsdt.toFixed(1), fut: futUsdt.toFixed(1), spotRaw: spotUsdt, futRaw: futUsdt };
+    return { ok: true, total: total.toFixed(1), spot: total.toFixed(1), fut: '0.0' };
   } catch (e) {
     return { ok: false, error: e.message };
   }
-}
-
-async function rebalance(env) {
-  const b = await getBalance(env);
-  if (!b.ok) return { ok: false, error: 'balance failed', detail: b };
-  const total = b.spotRaw + b.futRaw;
-  const half = total / 2;
-  const diff = b.spotRaw - half;
-  if (Math.abs(diff) < 0.1) return { ok: true, msg: 'already balanced', spot: b.spot, fut: b.fut };
-
-  let transferResult;
-  if (diff > 0) {
-    transferResult = await gateRequest(env, 'POST', '/wallet/transfers', JSON.stringify({
-      currency: 'USDT',
-      from: 'spot',
-      to: 'futures',
-      amount: diff.toFixed(2),
-      settle: 'usdt'
-    }));
-  } else {
-    transferResult = await gateRequest(env, 'POST', '/wallet/transfers', JSON.stringify({
-      currency: 'USDT',
-      from: 'futures',
-      to: 'spot',
-      amount: Math.abs(diff).toFixed(2),
-      settle: 'usdt'
-    }));
-  }
-  return { ok: true, transferred: diff.toFixed(2), result: transferResult, before: { spot: b.spot, fut: b.fut } };
 }
 
 async function closePositions(env) {
@@ -170,8 +141,7 @@ async function runArbitrage(env) {
 
   if (secsToSettle > 3600 && Object.keys(openedPositions).length > 0) {
     const closed = await closePositions(env);
-    const reb = await rebalance(env);
-    return { ok: true, msg: 'closed and rebalanced', closed, reb };
+    return { ok: true, msg: 'closed', closed };
   }
 
   if (secsToSettle > OPEN_BEFORE_SEC) {
@@ -183,14 +153,14 @@ async function runArbitrage(env) {
   }
 
   try {
-    const reb = await rebalance(env);
     const balance = await getBalance(env);
     if (!balance.ok) return { ok: false, msg: 'balance error' };
 
     const totalUsdt = parseFloat(balance.total);
     if (totalUsdt < 5) return { ok: false, msg: 'insufficient balance' };
 
-    const halfUsdt = totalUsdt / 2;
+    // 统一账户，用全部资金的一半开仓
+    const useUsdt = totalUsdt / 2;
 
     const [spotRes, futRes] = await Promise.all([
       fetch(GATE_HOST + PREFIX + '/spot/tickers'),
@@ -215,16 +185,16 @@ async function runArbitrage(env) {
         best = { pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut' };
       }
     });
-    if (!best) return { ok: true, msg: 'no opportunity', secsToSettle, reb };
+    if (!best) return { ok: true, msg: 'no opportunity', secsToSettle };
 
     await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
-    const qty = (halfUsdt / best.spotPrice).toFixed(2);
+    const qty = (useUsdt / best.spotPrice).toFixed(2);
     const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
     const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
     const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
-    const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qty, type: 'market', time_in_force: 'ioc', account: 'spot' });
+    const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qty, type: 'market', time_in_force: 'ioc', account: 'unified' });
 
     const [futOrder, spotOrder] = await Promise.all([
       gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
@@ -232,7 +202,7 @@ async function runArbitrage(env) {
     ]);
 
     openedPositions[best.pair] = { futSize, spotSide, qty };
-    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: halfUsdt.toFixed(1) };
+    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: useUsdt.toFixed(1) };
   } catch (e) {
     return { ok: false, error: e.message };
   }
