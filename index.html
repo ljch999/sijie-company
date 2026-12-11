@@ -38,6 +38,7 @@ tr:hover { background: #161b22; }
 .negative { color: #f85149; font-weight: 600; }
 .dir { font-size: 0.7rem; color: #8b949e; }
 .empty { text-align: center; color: #8b949e; padding: 20px 16px; }
+.stale { font-size: 0.75rem; color: #d29922; padding: 4px 16px; }
 .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #0d1117; border-top: 1px solid #30363d; display: flex; height: 60px; z-index: 100; }
 .nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; background: none; border: none; color: #8b949e; font-size: 0.75rem; cursor: pointer; gap: 2px; }
 .nav-btn.active { color: #58a6ff; }
@@ -64,9 +65,10 @@ tr:hover { background: #161b22; }
 
 <div class="page" id="pageMarket">
   <div class="market-header">
-    <h2>Gate 全部币种</h2>
+    <h2>Gate 套利币种</h2>
     <span id="marketStatus" style="font-size:0.8rem;color:#8b949e;">连接中...</span>
   </div>
+  <div id="staleHint" class="stale" style="display:none;"></div>
   <div class="stats">
     <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
     <div class="stat"><div class="label">机会数</div><div class="val green" id="oppCount">0</div></div>
@@ -76,7 +78,7 @@ tr:hover { background: #161b22; }
     <input type="text" id="search" placeholder="搜索币种（BTC、ETH..." oninput="render()">
   </div>
   <div class="list-wrap">
-    <div id="tableContainer" class="empty">正在连接实时推送...</div>
+    <div id="tableContainer" class="empty">正在加载...</div>
   </div>
 </div>
 
@@ -86,16 +88,15 @@ tr:hover { background: #161b22; }
 </nav>
 
 <script>
-const SPOT_REST = 'https://api.gateio.ws/api/v4/spot/tickers';
-const FUT_REST = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
-const FUT_WS = 'wss://fx-ws.gateio.ws/v4/ws/usdt';
+const WORKER = 'https://sijie-company.lilijiacheng93.workers.dev';
+const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
+const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
 
 let trading = false;
-let spotMap = {};
-let futMap = {};
+let spotData = [];
+let futuresData = [];
 let allList = [];
-let ws = null;
-let reconnectTimer = null;
+let lastSuccess = 0;
 
 function showPage(name) {
   document.getElementById('pageControl').classList.toggle('active', name === 'control');
@@ -124,100 +125,91 @@ function toggle() {
   }
 }
 
-async function loadInitial() {
+async function tryFetch(url) {
+  // Worker 代理优先
   try {
-    const [spotRes, futRes] = await Promise.all([
-      fetch(SPOT_REST),
-      fetch(FUT_REST)
-    ]);
-    const spot = await spotRes.json();
-    const fut = await futRes.json();
-    spot.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
-    fut.forEach(f => {
-      if (f.contract && f.last && f.funding_rate != null) {
-        futMap[f.contract] = { last: parseFloat(f.last), funding: parseFloat(f.funding_rate) };
-      }
-    });
-    rebuild();
-    connectWS();
+    const proxy = WORKER + '?url=' + encodeURIComponent(url);
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), 15000);
+    const res = await fetch(proxy, { signal: c.signal });
+    clearTimeout(t);
+    if (res.ok) return await res.json();
+  } catch (e) {}
+
+  // 直连
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 12000);
+  try {
+    const res = await fetch(url, { signal: c.signal });
+    clearTimeout(t);
+    if (res.ok) return await res.json();
   } catch (e) {
-    document.getElementById('marketStatus').textContent = '初始化失败';
-    document.getElementById('marketStatus').style.color = '#f85149';
-    setTimeout(loadInitial, 5000);
+    clearTimeout(t);
+  }
+  throw new Error('failed');
+}
+
+async function fetchData() {
+  const statusEl = document.getElementById('marketStatus');
+  const staleEl = document.getElementById('staleHint');
+  try {
+    statusEl.textContent = '刷新中...';
+    statusEl.style.color = '#8b949e';
+
+    const [spot, fut] = await Promise.all([
+      tryFetch(SPOT_URL),
+      tryFetch(FUTURES_URL)
+    ]);
+
+    if (!Array.isArray(spot) || !Array.isArray(fut)) throw new Error('format');
+    spotData = spot;
+    futuresData = fut;
+    buildList();
+    render();
+    lastSuccess = Date.now();
+    staleEl.style.display = 'none';
+    statusEl.textContent = allList.length + ' 个';
+    statusEl.style.color = '#3fb950';
+  } catch (e) {
+    if (allList.length > 0) {
+      const age = Math.round((Date.now() - lastSuccess) / 1000);
+      statusEl.textContent = '延迟 ' + age + 's';
+      statusEl.style.color = '#d29922';
+      staleEl.style.display = 'block';
+      staleEl.textContent = '网络不稳定，显示上次数据（' + age + '秒前）';
+    } else {
+      statusEl.textContent = '失败';
+      statusEl.style.color = '#f85149';
+      document.getElementById('tableContainer').innerHTML = '<p class="empty">加载失败，正在重试...</p>';
+    }
   }
 }
 
-function connectWS() {
-  if (ws) try { ws.close(); } catch(e) {}
-  ws = new WebSocket(FUT_WS);
-  ws.onopen = () => {
-    document.getElementById('marketStatus').textContent = '实时推送';
-    document.getElementById('marketStatus').style.color = '#3fb950';
-    // 订阅全部合约 ticker
-    const contracts = Object.keys(futMap);
-    if (contracts.length) {
-      ws.send(JSON.stringify({
-        time: Math.floor(Date.now()/1000),
-        channel: 'futures.tickers',
-        event: 'subscribe',
-        payload: contracts
-      }));
-    }
-  };
-  ws.onmessage = (e) => {
-    try {
-      const msg = JSON.parse(e.data);
-      if (msg.channel === 'futures.tickers' && msg.event === 'update' && msg.result) {
-        const updates = Array.isArray(msg.result) ? msg.result : [msg.result];
-        let changed = false;
-        updates.forEach(u => {
-          if (u.contract && futMap[u.contract]) {
-            if (u.last) futMap[u.contract].last = parseFloat(u.last);
-            if (u.funding_rate != null) futMap[u.contract].funding = parseFloat(u.funding_rate);
-            changed = true;
-          }
-        });
-        if (changed) rebuild();
-      }
-    } catch(err) {}
-  };
-  ws.onclose = () => {
-    document.getElementById('marketStatus').textContent = '重连中...';
-    document.getElementById('marketStatus').style.color = '#d29922';
-    clearTimeout(reconnectTimer);
-    reconnectTimer = setTimeout(connectWS, 3000);
-  };
-  ws.onerror = () => { try { ws.close(); } catch(e) {} };
-}
+function buildList() {
+  const spotMap = {};
+  spotData.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
 
-function rebuild() {
   allList = [];
-  for (const pair in futMap) {
-    const f = futMap[pair];
+  futuresData.forEach(f => {
+    if (!f.contract || !f.last || f.funding_rate == null) return;
+    const pair = f.contract;
+    if (!spotMap[pair]) return;
+    const rate = parseFloat(f.funding_rate);
+    if (isNaN(rate)) return;
     const spot = spotMap[pair];
-    if (!spot || !f.last) continue;
-    const rate = f.funding || 0;
-    const basis = ((f.last - spot) / spot) * 100;
+    const fut = parseFloat(f.last);
+    if (isNaN(spot) || isNaN(fut) || spot <= 0) return;
+    const basis = ((fut - spot) / spot) * 100;
     const ratePct = rate * 100;
     const apr = ratePct * 3 * 365;
     const dir = rate > 0 ? '空永续+多现货' : (rate < 0 ? '多永续+空现货' : '-');
-    allList.push({
-      pair,
-      symbol: pair.replace('_USDT',''),
-      spot,
-      fut: f.last,
-      basis,
-      ratePct,
-      apr,
-      dir,
-      absRate: Math.abs(rate)
-    });
-  }
+    allList.push({ pair, symbol: pair.replace('_USDT',''), spot, fut, basis, ratePct, apr, dir, absRate: Math.abs(rate) });
+  });
+
   allList.sort((a, b) => b.absRate - a.absRate);
   document.getElementById('totalPairs').textContent = allList.length;
   document.getElementById('oppCount').textContent = allList.length;
   document.getElementById('maxApr').textContent = allList.length ? Math.abs(allList[0].apr).toFixed(1) + '%' : '--';
-  render();
 }
 
 function render() {
@@ -236,7 +228,8 @@ function render() {
   document.getElementById('tableContainer').innerHTML = html;
 }
 
-loadInitial();
+fetchData();
+setInterval(fetchData, 5000);
 </script>
 </body>
 </html>
