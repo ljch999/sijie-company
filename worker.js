@@ -7,6 +7,7 @@ const MAX_MIN_ORDER = 5;
 
 let contractInfo = {};
 let memPositions = {};
+let memEnabled = false;
 
 function round1(n) {
   return Math.floor(n * 10) / 10;
@@ -14,7 +15,8 @@ function round1(n) {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runArbitrage(env));
+    const enabled = await getEnabled(env);
+    if (enabled) ctx.waitUntil(runArbitrage(env));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -26,10 +28,18 @@ export default {
       return new Response(JSON.stringify(b), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/status') {
+      const enabled = await getEnabled(env);
       const positions = await getPositions(env);
-      return new Response(JSON.stringify({ positions: Object.keys(positions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ enabled, positions: Object.keys(positions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    }
+    if (url.pathname === '/toggle') {
+      const on = url.searchParams.get('on') === '1';
+      await setEnabled(env, on);
+      return new Response(JSON.stringify({ ok: true, enabled: on }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/run') {
+      const enabled = await getEnabled(env);
+      if (!enabled) return new Response(JSON.stringify({ ok: true, msg: 'disabled' }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       const result = await runArbitrage(env);
       return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
@@ -44,6 +54,23 @@ export default {
     return new Response('ok');
   }
 };
+
+async function getEnabled(env) {
+  if (env.STATE) {
+    try {
+      const val = await env.STATE.get('enabled');
+      return val === '1';
+    } catch { return memEnabled; }
+  }
+  return memEnabled;
+}
+
+async function setEnabled(env, val) {
+  memEnabled = val;
+  if (env.STATE) {
+    try { await env.STATE.put('enabled', val ? '1' : '0'); } catch {}
+  }
+}
 
 async function getPositions(env) {
   if (env.STATE) {
@@ -174,7 +201,6 @@ async function runArbitrage(env) {
   const secsToSettle = getSecondsToSettle();
   const positions = await getPositions(env);
 
-  // 结算后（离下次结算还有很久）就平仓
   if (secsToSettle > 3600 && Object.keys(positions).length > 0) {
     const closed = await closePositions(env);
     return { ok: true, msg: 'closed', closed };
@@ -216,6 +242,7 @@ async function runArbitrage(env) {
       const price = parseFloat(f.last);
       const minOrder = getMinOrderValue(pair, price);
       if (minOrder > MAX_MIN_ORDER) return;
+      if (minOrder > spotUsdt) return;
       const rate = parseFloat(f.funding_rate);
       if (rate <= 0) return;
       const ratePct = rate * 100;
