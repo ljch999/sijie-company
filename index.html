@@ -38,8 +38,7 @@ tr:hover { background: #161b22; }
 .negative { color: #f85149; font-weight: 600; }
 .dir { font-size: 0.7rem; color: #8b949e; }
 .empty { text-align: center; color: #8b949e; padding: 20px 16px; }
-.error-box { background: #5a1a1a; border: 1px solid #f85149; border-radius: 8px; padding: 16px; margin: 12px; font-size: 0.85rem; color: #f0c14b; text-align: center; }
-.retry-btn { margin-top: 12px; background: #238636; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; }
+.stale { font-size: 0.75rem; color: #d29922; padding: 4px 16px; }
 .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #0d1117; border-top: 1px solid #30363d; display: flex; height: 60px; z-index: 100; }
 .nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; background: none; border: none; color: #8b949e; font-size: 0.75rem; cursor: pointer; gap: 2px; }
 .nav-btn.active { color: #58a6ff; }
@@ -69,6 +68,7 @@ tr:hover { background: #161b22; }
     <h2>Gate 币种行情</h2>
     <span id="marketStatus" style="font-size:0.8rem;color:#8b949e;">连接中...</span>
   </div>
+  <div id="staleHint" class="stale" style="display:none;">数据可能略有延迟，正在重试...</div>
   <div class="stats">
     <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
     <div class="stat"><div class="label">机会数</div><div class="val green" id="oppCount">0</div></div>
@@ -96,6 +96,8 @@ let trading = false;
 let spotData = [];
 let futuresData = [];
 let allList = [];
+let lastSuccess = 0;
+let failCount = 0;
 
 function showPage(name) {
   document.getElementById('pageControl').classList.toggle('active', name === 'control');
@@ -124,45 +126,67 @@ function toggle() {
   }
 }
 
-async function fetchViaWorker(url) {
-  const proxy = WORKER + '?url=' + encodeURIComponent(url);
-  const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), 20000);
+async function tryFetch(url) {
+  // 先试 Worker
   try {
+    const proxy = WORKER + '?url=' + encodeURIComponent(url);
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 12000);
     const res = await fetch(proxy, { signal: controller.signal });
     clearTimeout(t);
-    if (!res.ok) throw new Error('Worker ' + res.status);
-    return await res.json();
+    if (res.ok) return await res.json();
+  } catch (e) { /* fall through */ }
+
+  // 再试直连
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(t);
+    if (res.ok) return await res.json();
   } catch (e) {
     clearTimeout(t);
-    throw e;
   }
+  throw new Error('all failed');
 }
 
 async function fetchData() {
   const statusEl = document.getElementById('marketStatus');
-  const tableEl = document.getElementById('tableContainer');
+  const staleEl = document.getElementById('staleHint');
   try {
-    statusEl.textContent = '连接中...';
+    statusEl.textContent = '刷新中...';
     statusEl.style.color = '#8b949e';
 
     const [spot, fut] = await Promise.all([
-      fetchViaWorker(SPOT_URL),
-      fetchViaWorker(FUTURES_URL)
+      tryFetch(SPOT_URL),
+      tryFetch(FUTURES_URL)
     ]);
 
-    if (!Array.isArray(spot) || !Array.isArray(fut)) throw new Error('数据格式错误');
+    if (!Array.isArray(spot) || !Array.isArray(fut)) throw new Error('format');
     spotData = spot;
     futuresData = fut;
     buildList();
     render();
+    lastSuccess = Date.now();
+    failCount = 0;
+    staleEl.style.display = 'none';
     statusEl.textContent = '实时 · ' + allList.length + ' 个';
     statusEl.style.color = '#3fb950';
   } catch (e) {
+    failCount++;
     console.error(e);
-    statusEl.textContent = '失败';
-    statusEl.style.color = '#f85149';
-    tableEl.innerHTML = `<div class="error-box">加载失败<br><br>${e.message || '网络错误'}<br><br>请先部署 Cloudflare Worker 代理。<br><button class="retry-btn" onclick="fetchData()">重试</button></div>`;
+    if (allList.length > 0) {
+      // 有旧数据，保留显示
+      const age = Math.round((Date.now() - lastSuccess) / 1000);
+      statusEl.textContent = '延迟 ' + age + 's';
+      statusEl.style.color = '#d29922';
+      staleEl.style.display = 'block';
+      staleEl.textContent = '网络不稳定，显示上次数据（' + age + '秒前），正在重试...';
+    } else {
+      statusEl.textContent = '失败';
+      statusEl.style.color = '#f85149';
+      document.getElementById('tableContainer').innerHTML = '<p class="empty">连接失败，正在重试...</p>';
+    }
   }
 }
 
@@ -212,7 +236,7 @@ function render() {
 }
 
 fetchData();
-setInterval(fetchData, 8000);
+setInterval(fetchData, 6000);
 </script>
 </body>
 </html>
