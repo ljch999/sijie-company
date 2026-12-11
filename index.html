@@ -128,8 +128,8 @@ let contractMap = {};
 let allList = [];
 let lastSuccess = 0;
 let fetching = false;
-let startBalance = null;
 let currentBalance = 0;
+let baseBalance = null;
 
 function showPage(name) {
   document.getElementById('pageControl').classList.toggle('active', name === 'control');
@@ -168,6 +168,11 @@ async function loadStatus() {
       btn.className = 'big-btn on';
       status.textContent = '真实套利已开启';
       status.className = 'status-text running';
+    } else {
+      btn.textContent = '开启';
+      btn.className = 'big-btn off';
+      status.textContent = '关闭（仅监控）';
+      status.className = 'status-text';
     }
   } catch (e) {}
 }
@@ -181,8 +186,18 @@ async function loadBalance() {
       currentBalance = total;
       document.getElementById('totalBalance').textContent = total.toFixed(1);
       document.getElementById('balanceDetail').textContent = '统一账户';
-      if (startBalance === null) startBalance = total;
-      const pnl = total - startBalance;
+
+      if (baseBalance === null) {
+        const stored = localStorage.getItem('baseBalance');
+        if (stored) {
+          baseBalance = parseFloat(stored);
+        } else {
+          baseBalance = total;
+          localStorage.setItem('baseBalance', total.toString());
+        }
+      }
+
+      const pnl = total - baseBalance;
       const pnlEl = document.getElementById('pnlAmount');
       pnlEl.textContent = (pnl >= 0 ? '+' : '') + pnl.toFixed(1);
       pnlEl.className = 'amount ' + (pnl >= 0 ? 'green' : 'red');
