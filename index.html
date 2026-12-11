@@ -9,11 +9,11 @@
 body { overflow: hidden; background: #111; font-family: system-ui, sans-serif; touch-action: none; }
 #info { position: absolute; top: 8px; left: 8px; color: white; background: rgba(0,0,0,0.6); padding: 6px 10px; border-radius: 8px; font-size: 12px; z-index: 10; pointer-events: none; }
 #status { position: absolute; top: 8px; right: 8px; color: white; background: rgba(0,0,0,0.6); padding: 6px 10px; border-radius: 8px; font-size: 11px; max-width: 140px; z-index: 10; }
-#joystick { position: absolute; bottom: 40px; left: 40px; width: 120px; height: 120px; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; z-index: 15; touch-action: none; }
-#knob { position: absolute; width: 50px; height: 50px; background: rgba(255,255,255,0.45); border-radius: 50%; top: 35px; left: 35px; pointer-events: none; }
-#interact { position: absolute; bottom: 50px; right: 40px; width: 64px; height: 64px; background: #1976d2; border-radius: 50%; color: white; font-size: 14px; font-weight: bold; border: 3px solid white; z-index: 15; display: flex; align-items: center; justify-content: center; }
+#joystick { position: absolute; bottom: 50px; left: 30px; width: 140px; height: 140px; background: rgba(255,255,255,0.15); border: 3px solid rgba(255,255,255,0.4); border-radius: 50%; z-index: 15; touch-action: none; }
+#knob { position: absolute; width: 56px; height: 56px; background: rgba(255,255,255,0.6); border-radius: 50%; top: 42px; left: 42px; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+#interact { position: absolute; bottom: 50px; right: 30px; width: 70px; height: 70px; background: #1976d2; border-radius: 50%; color: white; font-size: 15px; font-weight: bold; border: 3px solid white; z-index: 15; display: flex; align-items: center; justify-content: center; }
 #interact:active { background: #1565c0; }
-#dialog { position: absolute; bottom: 140px; left: 50%; transform: translateX(-50%); width: 85%; background: rgba(0,0,0,0.9); color: white; padding: 12px; border-radius: 12px; display: none; z-index: 20; }
+#dialog { position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%); width: 85%; background: rgba(0,0,0,0.9); color: white; padding: 12px; border-radius: 12px; display: none; z-index: 20; }
 #dialog h3 { margin-bottom: 6px; color: #4fc3f7; font-size: 15px; }
 #dialog p { margin-bottom: 8px; font-size: 13px; line-height: 1.4; }
 #dialog button { background: #1976d2; color: white; border: none; padding: 7px 12px; margin: 3px 3px 0 0; border-radius: 6px; font-size: 13px; }
@@ -21,7 +21,7 @@ body { overflow: hidden; background: #111; font-family: system-ui, sans-serif; t
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-<div id="info"><strong>思杰公司</strong> · 高清版</div>
+<div id="info"><strong>思杰公司</strong> · 摇杆版</div>
 <div id="status">正常运营</div>
 <div id="joystick"><div id="knob"></div></div>
 <div id="interact">互动</div>
@@ -109,7 +109,7 @@ joystick.addEventListener('touchend', () => {
 function updateJoy(touch) {
   let dx = touch.clientX - joyCenter.x;
   let dy = touch.clientY - joyCenter.y;
-  const max = 35;
+  const max = 42;
   const len = Math.sqrt(dx * dx + dy * dy);
   if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
   knob.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -120,7 +120,7 @@ let yaw = 0, pitch = 0.25, isLooking = false, lastX = 0, lastY = 0;
 renderer.domElement.addEventListener('touchstart', e => {
   if (e.touches.length === 1) {
     const t = e.touches[0];
-    if (t.clientX > window.innerWidth * 0.4 && t.clientY < window.innerHeight * 0.7) {
+    if (t.clientX > window.innerWidth * 0.42 && t.clientY < window.innerHeight * 0.65) {
       isLooking = true; lastX = t.clientX; lastY = t.clientY;
     }
   }
