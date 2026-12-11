@@ -2,19 +2,20 @@ const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
-    if (url.pathname === '/balance') {
-      const result = await getDetailedBalance(env);
-      return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    try {
+      if (url.pathname === '/balance') {
+        const result = await getDetailedBalance(env);
+        return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      }
+      return new Response(JSON.stringify({ ok: true, path: url.pathname }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    } catch (e) {
+      return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
-    if (url.pathname === '/run') {
-      return new Response(JSON.stringify({ ok: true, msg: 'balance check mode' }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
-    }
-    return new Response('ok');
   }
 };
 
@@ -29,33 +30,25 @@ async function hmacSha512Hex(secret, text) {
   return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function gateRequest(env, method, path, bodyStr, query) {
+async function gateRequest(env, method, path) {
   const ts = (Date.now() / 1000).toString();
-  const bodyHash = await sha512Hex(bodyStr || '');
+  const bodyHash = await sha512Hex('');
   const fullPath = PREFIX + path;
-  const q = query || '';
-  const signStr = method + '\n' + fullPath + '\n' + q + '\n' + bodyHash + '\n' + ts;
+  const signStr = method + '\n' + fullPath + '\n' + '' + '\n' + bodyHash + '\n' + ts;
   const sign = await hmacSha512Hex(env.GATE_API_SECRET, signStr);
-  const url = GATE_HOST + fullPath + (q ? '?' + q : '');
+  const url = GATE_HOST + fullPath;
   const res = await fetch(url, {
     method,
-    headers: { 'KEY': env.GATE_API_KEY, 'Timestamp': ts, 'SIGN': sign, 'Content-Type': 'application/json' },
-    body: bodyStr || undefined
+    headers: { 'KEY': env.GATE_API_KEY, 'Timestamp': ts, 'SIGN': sign, 'Content-Type': 'application/json' }
   });
   const text = await res.text();
-  try { return JSON.parse(text); } catch { return { raw: text, status: res.status }; }
+  try { return JSON.parse(text); } catch { return { raw: text.substring(0, 200), status: res.status }; }
 }
 
 async function getDetailedBalance(env) {
   const result = {};
-  try {
-    result.unified = await gateRequest(env, 'GET', '/unified/accounts', '');
-  } catch (e) { result.unifiedError = e.message; }
-  try {
-    result.spot = await gateRequest(env, 'GET', '/spot/accounts', '');
-  } catch (e) { result.spotError = e.message; }
-  try {
-    result.futures = await gateRequest(env, 'GET', '/futures/usdt/accounts', '');
-  } catch (e) { result.futuresError = e.message; }
+  result.unified = await gateRequest(env, 'GET', '/unified/accounts');
+  result.spot = await gateRequest(env, 'GET', '/spot/accounts');
+  result.futures = await gateRequest(env, 'GET', '/futures/usdt/accounts');
   return result;
 }
