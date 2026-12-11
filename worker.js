@@ -3,10 +3,12 @@ const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
 const LEVERAGE = 2;
 const OPEN_BEFORE_SEC = 90;
+const MAX_MIN_ORDER = 5;
 
 let tradingEnabled = false;
 let openedPositions = {};
 let startBalance = null;
+let contractInfo = {};
 
 export default {
   async scheduled(event, env, ctx) {
@@ -96,13 +98,11 @@ async function gateRequest(env, method, path, bodyStr, query) {
 
 async function getBalance(env) {
   try {
-    // 统一账户查总资金
     const unified = await gateRequest(env, 'GET', '/unified/accounts', '');
     let total = 0;
     if (unified && unified.total) {
       total = parseFloat(unified.total);
     } else {
-      // 回退到现货+永续
       const spot = await gateRequest(env, 'GET', '/spot/accounts', '');
       const fut = await gateRequest(env, 'GET', '/futures/usdt/accounts', '');
       let spotUsdt = 0;
@@ -119,6 +119,24 @@ async function getBalance(env) {
   }
 }
 
+async function loadContractInfo() {
+  if (Object.keys(contractInfo).length > 0) return;
+  const res = await fetch(GATE_HOST + PREFIX + '/futures/usdt/contracts');
+  const data = await res.json();
+  data.forEach(c => {
+    contractInfo[c.name] = {
+      sizeMin: c.order_size_min || 1,
+      quanto: parseFloat(c.quanto_multiplier || 1)
+    };
+  });
+}
+
+function getMinOrderValue(pair, price) {
+  const info = contractInfo[pair];
+  if (!info) return 999;
+  return info.sizeMin * info.quanto * price;
+}
+
 async function closePositions(env) {
   const results = [];
   for (const pair of Object.keys(openedPositions)) {
@@ -127,7 +145,7 @@ async function closePositions(env) {
       contract: pair, size: -pos.futSize, price: '0', tif: 'ioc', reduce_only: true
     }));
     const spotClose = await gateRequest(env, 'POST', '/spot/orders', JSON.stringify({
-      currency_pair: pair, side: pos.spotSide === 'buy' ? 'sell' : 'buy', amount: pos.qty, type: 'market', time_in_force: 'ioc', account: 'spot'
+      currency_pair: pair, side: pos.spotSide === 'buy' ? 'sell' : 'buy', amount: pos.qty, type: 'market', time_in_force: 'ioc', account: 'unified'
     }));
     results.push({ pair, futClose, spotClose });
     delete openedPositions[pair];
@@ -153,13 +171,14 @@ async function runArbitrage(env) {
   }
 
   try {
+    await loadContractInfo();
+
     const balance = await getBalance(env);
     if (!balance.ok) return { ok: false, msg: 'balance error' };
 
     const totalUsdt = parseFloat(balance.total);
-    if (totalUsdt < 5) return { ok: false, msg: 'insufficient balance' };
+    if (totalUsdt < 2) return { ok: false, msg: 'insufficient balance' };
 
-    // 统一账户，用全部资金的一半开仓
     const useUsdt = totalUsdt / 2;
 
     const [spotRes, futRes] = await Promise.all([
@@ -176,16 +195,19 @@ async function runArbitrage(env) {
       if (!f.contract || !f.last || f.funding_rate == null) return;
       const pair = f.contract;
       if (!spotMap[pair]) return;
+      const price = parseFloat(f.last);
+      const minOrder = getMinOrderValue(pair, price);
+      if (minOrder > MAX_MIN_ORDER) return;
       const rate = parseFloat(f.funding_rate);
       const absRate = Math.abs(rate * 100);
       if (absRate <= COST_PCT) return;
       const netPct = absRate - COST_PCT;
       const leveragedPct = netPct * LEVERAGE;
       if (!best || leveragedPct > best.leveragedPct) {
-        best = { pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut' };
+        best = { pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut', minOrder };
       }
     });
-    if (!best) return { ok: true, msg: 'no opportunity', secsToSettle };
+    if (!best) return { ok: true, msg: 'no opportunity under 5U', secsToSettle };
 
     await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
