@@ -23,6 +23,10 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
+    if (url.pathname === '/' && !url.searchParams.has('url')) {
+      const html = await fetch('https://ljch999.github.io/sijie-company/');
+      return new Response(await html.text(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    }
     if (url.pathname === '/balance') {
       const b = await getBalance(env);
       return new Response(JSON.stringify(b), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
