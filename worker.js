@@ -41,13 +41,15 @@ async function hmacSha512Hex(secret, text) {
   return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function gateRequest(env, method, path, bodyStr) {
+async function gateRequest(env, method, path, bodyStr, query) {
   const ts = (Date.now() / 1000).toString();
   const bodyHash = await sha512Hex(bodyStr || '');
   const fullPath = PREFIX + path;
-  const signStr = method + '\n' + fullPath + '\n\n' + bodyHash + '\n' + ts;
+  const q = query || '';
+  const signStr = method + '\n' + fullPath + '\n' + q + '\n' + bodyHash + '\n' + ts;
   const sign = await hmacSha512Hex(env.GATE_API_SECRET, signStr);
-  const res = await fetch(GATE_HOST + fullPath, {
+  const url = GATE_HOST + fullPath + (q ? '?' + q : '');
+  const res = await fetch(url, {
     method,
     headers: {
       'KEY': env.GATE_API_KEY,
@@ -87,26 +89,30 @@ async function runArbitrage(env) {
     });
     if (!best) return { ok: true, msg: 'no opportunity' };
 
+    // 先设置保证金模式为逐仓
+    await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
+      mode: 'ISOLATED',
+      contract: best.pair
+    }));
+
     const qty = (POSITION_USDT / best.spotPrice).toFixed(2);
     const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
 
-    // 永续市价单，全仓模式
     const futBody = JSON.stringify({
       contract: best.pair,
       size: futSize,
       price: '0',
-      tif: 'ioc',
-      reduce_only: false
+      tif: 'ioc'
     });
     const futOrder = await gateRequest(env, 'POST', '/futures/usdt/orders', futBody);
 
-    // 现货市价单，不带 tif
     const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
     const spotBody = JSON.stringify({
       currency_pair: best.pair,
       side: spotSide,
       amount: qty,
       type: 'market',
+      time_in_force: 'ioc',
       account: 'spot'
     });
     const spotOrder = await gateRequest(env, 'POST', '/spot/orders', spotBody);
