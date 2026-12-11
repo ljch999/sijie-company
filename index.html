@@ -59,6 +59,7 @@ tr:hover { background: #161b22; }
       1. 离结算时间近<br>
       2. 资金费率高<br><br>
       <strong>开仓条件：</strong>扣掉成本后有利润<br>
+      <strong>成本：</strong>约 0.10%（50% 手续费减免）<br>
       <div class="warn">⚠ 仅监控，真实下单需要 API Key</div>
     </div>
   </div>
@@ -92,7 +93,7 @@ tr:hover { background: #161b22; }
 const WORKER = 'https://sijie-company.lilijiacheng93.workers.dev';
 const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
 const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
-const COST_PCT = 0.15;
+const COST_PCT = 0.10; // 50% 手续费减免后的预估成本
 
 let trading = false;
 let spotData = [];
