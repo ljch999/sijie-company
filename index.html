@@ -21,7 +21,7 @@ body { overflow: hidden; background: #111; font-family: system-ui, sans-serif; t
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-<div id="info"><strong>思杰公司</strong> · 摇杆版</div>
+<div id="info"><strong>思杰公司</strong> · 双手版</div>
 <div id="status">正常运营</div>
 <div id="joystick"><div id="knob"></div></div>
 <div id="interact">互动</div>
@@ -84,29 +84,26 @@ function createCharacter(name, color, x, z) {
 }
 const boss = createCharacter('贺思杰', 0x1565c0, 0, 0);
 const employees = [createCharacter('李明', 0x4caf50, -7, -5), createCharacter('王芳', 0xff9800, -7, 2), createCharacter('张伟', 0x9c27b0, 7, -5), createCharacter('陈静', 0xf44336, 1, 5), createCharacter('刘强', 0x00bcd4, -1, 5)];
+
+// Dual touch: left joystick + right look simultaneously (GTA5 style)
 const joystick = document.getElementById('joystick');
 const knob = document.getElementById('knob');
 let joyActive = false;
 let joyVec = { x: 0, y: 0 };
 const joyCenter = { x: 0, y: 0 };
-joystick.addEventListener('touchstart', e => {
-  e.preventDefault();
-  joyActive = true;
+let joyTouchId = null;
+
+let yaw = 0, pitch = 0.25;
+let lookTouchId = null;
+let lastLookX = 0, lastLookY = 0;
+
+function getJoyCenter() {
   const rect = joystick.getBoundingClientRect();
   joyCenter.x = rect.left + rect.width / 2;
   joyCenter.y = rect.top + rect.height / 2;
-  updateJoy(e.touches[0]);
-}, { passive: false });
-joystick.addEventListener('touchmove', e => {
-  e.preventDefault();
-  if (joyActive) updateJoy(e.touches[0]);
-}, { passive: false });
-joystick.addEventListener('touchend', () => {
-  joyActive = false;
-  joyVec = { x: 0, y: 0 };
-  knob.style.transform = 'translate(0, 0)';
-});
-function updateJoy(touch) {
+}
+
+function updateJoyFromTouch(touch) {
   let dx = touch.clientX - joyCenter.x;
   let dy = touch.clientY - joyCenter.y;
   const max = 42;
@@ -116,31 +113,68 @@ function updateJoy(touch) {
   joyVec.x = dx / max;
   joyVec.y = dy / max;
 }
-let yaw = 0, pitch = 0.25, isLooking = false, lastX = 0, lastY = 0;
-renderer.domElement.addEventListener('touchstart', e => {
-  if (e.touches.length === 1) {
-    const t = e.touches[0];
-    if (t.clientX > window.innerWidth * 0.42 && t.clientY < window.innerHeight * 0.65) {
-      isLooking = true; lastX = t.clientX; lastY = t.clientY;
+
+function handleTouchStart(e) {
+  for (const touch of e.changedTouches) {
+    const x = touch.clientX;
+    const y = touch.clientY;
+    const isLeft = x < window.innerWidth * 0.45;
+    const isRight = x > window.innerWidth * 0.4 && y < window.innerHeight * 0.7;
+    
+    if (isLeft && joyTouchId === null && y > window.innerHeight * 0.4) {
+      joyTouchId = touch.identifier;
+      joyActive = true;
+      getJoyCenter();
+      updateJoyFromTouch(touch);
+    } else if (isRight && lookTouchId === null) {
+      lookTouchId = touch.identifier;
+      lastLookX = x;
+      lastLookY = y;
     }
   }
-}, { passive: false });
-renderer.domElement.addEventListener('touchmove', e => {
-  if (!isLooking || e.touches.length !== 1) return;
+}
+
+function handleTouchMove(e) {
   e.preventDefault();
-  const t = e.touches[0];
-  yaw -= (t.clientX - lastX) * 0.007;
-  pitch += (t.clientY - lastY) * 0.005;
-  pitch = Math.max(-0.3, Math.min(0.7, pitch));
-  lastX = t.clientX; lastY = t.clientY;
-}, { passive: false });
-renderer.domElement.addEventListener('touchend', () => isLooking = false);
-renderer.domElement.addEventListener('touchcancel', () => isLooking = false);
+  for (const touch of e.changedTouches) {
+    if (touch.identifier === joyTouchId) {
+      updateJoyFromTouch(touch);
+    } else if (touch.identifier === lookTouchId) {
+      const dx = touch.clientX - lastLookX;
+      const dy = touch.clientY - lastLookY;
+      yaw -= dx * 0.007;
+      pitch += dy * 0.005;
+      pitch = Math.max(-0.3, Math.min(0.7, pitch));
+      lastLookX = touch.clientX;
+      lastLookY = touch.clientY;
+    }
+  }
+}
+
+function handleTouchEnd(e) {
+  for (const touch of e.changedTouches) {
+    if (touch.identifier === joyTouchId) {
+      joyTouchId = null;
+      joyActive = false;
+      joyVec = { x: 0, y: 0 };
+      knob.style.transform = 'translate(0, 0)';
+    } else if (touch.identifier === lookTouchId) {
+      lookTouchId = null;
+    }
+  }
+}
+
+document.body.addEventListener('touchstart', handleTouchStart, { passive: false });
+document.body.addEventListener('touchmove', handleTouchMove, { passive: false });
+document.body.addEventListener('touchend', handleTouchEnd);
+document.body.addEventListener('touchcancel', handleTouchEnd);
+
 const dialogEl = document.getElementById('dialog');
 const statusEl = document.getElementById('status');
 let nearby = null;
 document.getElementById('interact').addEventListener('touchstart', e => {
-  e.preventDefault(); e.stopPropagation();
+  e.preventDefault();
+  e.stopPropagation();
   for (const emp of employees) {
     if (boss.position.distanceTo(emp.position) < 2.4) { showDialog(emp); return; }
   }
@@ -199,7 +233,6 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
 });
-document.body.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 </script>
 </body>
 </html>
