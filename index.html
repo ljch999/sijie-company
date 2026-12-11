@@ -59,11 +59,10 @@ tr:hover { background: #161b22; }
     <button class="big-btn off" id="mainBtn" onclick="toggle()">开启</button>
     <div class="status-text" id="statusText">关闭（仅监控）</div>
     <div class="info-box">
-      <strong>开仓优先级：</strong><br>
-      利润最高的优先开仓<br><br>
+      <strong>开仓优先级：</strong>利润最高的优先<br><br>
+      <strong>杠杆：</strong>2 倍<br>
       <strong>开仓条件：</strong>扣掉成本后有利润<br>
-      <strong>成本：</strong>约 0.10%（50% 手续费减免）<br>
-      <div class="warn">⚠ 仅监控，真实下单需要 API Key</div>
+      <div class="warn">⚠ 关闭后后台停止下单</div>
     </div>
   </div>
 </div>
@@ -112,10 +111,13 @@ function showPage(name) {
   document.getElementById('navMarket').classList.toggle('active', name === 'market');
 }
 
-function toggle() {
+async function toggle() {
   trading = !trading;
   const btn = document.getElementById('mainBtn');
   const status = document.getElementById('statusText');
+  try {
+    await fetch(WORKER + '/toggle?on=' + (trading ? '1' : '0'));
+  } catch (e) {}
   if (trading) {
     btn.textContent = '关闭';
     btn.className = 'big-btn on';
@@ -124,9 +126,25 @@ function toggle() {
   } else {
     btn.textContent = '开启';
     btn.className = 'big-btn off';
-    status.textContent = '关闭（仅监控）';
+    status.textContent = '关闭（后台已停止）';
     status.className = 'status-text';
   }
+}
+
+async function loadStatus() {
+  try {
+    const res = await fetch(WORKER + '/status');
+    const data = await res.json();
+    trading = data.enabled;
+    const btn = document.getElementById('mainBtn');
+    const status = document.getElementById('statusText');
+    if (trading) {
+      btn.textContent = '关闭';
+      btn.className = 'big-btn on';
+      status.textContent = '真实套利已开启';
+      status.className = 'status-text running';
+    }
+  } catch (e) {}
 }
 
 function getNextFundingChange() {
@@ -143,10 +161,8 @@ function getNextFundingChange() {
   const hours = Math.floor(totalSecs / 3600);
   const mins = Math.floor((totalSecs % 3600) / 60);
   const secs = totalSecs % 60;
-  let text = '';
-  if (hours > 0) text = hours + '小时' + mins + '分';
-  else text = mins + '分' + secs + '秒';
-  return { totalSecs, hours, mins, secs, text };
+  let text = hours > 0 ? hours + '小时' + mins + '分' : mins + '分' + secs + '秒';
+  return { totalSecs, text };
 }
 
 async function tryFetch(url) {
@@ -205,17 +221,12 @@ async function fetchData() {
 function buildList() {
   const spotMap = {};
   spotData.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
-
   const change = getNextFundingChange();
   const countEl = document.getElementById('countdown');
   countEl.textContent = change.text;
-  if (change.totalSecs <= 300) {
-    countEl.className = 'val urgent';
-  } else if (change.totalSecs <= 900) {
-    countEl.className = 'val warn';
-  } else {
-    countEl.className = 'val';
-  }
+  if (change.totalSecs <= 300) countEl.className = 'val urgent';
+  else if (change.totalSecs <= 900) countEl.className = 'val warn';
+  else countEl.className = 'val';
 
   allList = [];
   futuresData.forEach(f => {
@@ -227,30 +238,15 @@ function buildList() {
     const spot = spotMap[pair];
     const fut = parseFloat(f.last);
     if (isNaN(spot) || isNaN(fut) || spot <= 0) return;
-
     const ratePct = rate * 100;
     const absRate = Math.abs(ratePct);
     const profit = absRate > COST_PCT;
     const netPct = absRate - COST_PCT;
-
-    allList.push({
-      pair,
-      symbol: pair.replace('_USDT',''),
-      ratePct,
-      absRate,
-      profit,
-      netPct,
-      changeText: change.text,
-      changeSecs: change.totalSecs
-    });
+    allList.push({ pair, symbol: pair.replace('_USDT',''), ratePct, absRate, profit, netPct, changeText: change.text, changeSecs: change.totalSecs });
   });
-
-  // 排名：利润最高的优先
   allList.sort((a, b) => b.netPct - a.netPct);
-
-  const profitable = allList.filter(o => o.profit).length;
   document.getElementById('totalPairs').textContent = allList.length;
-  document.getElementById('oppCount').textContent = profitable;
+  document.getElementById('oppCount').textContent = allList.filter(o => o.profit).length;
 }
 
 function render() {
@@ -258,28 +254,20 @@ function render() {
   const q = (document.getElementById('search').value || '').toUpperCase().trim();
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
   if (filtered.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>'; return; }
-
   const change = getNextFundingChange();
-  let timeCls = '';
-  if (change.totalSecs <= 300) timeCls = 'time-urgent';
-  else if (change.totalSecs <= 900) timeCls = 'time-warn';
-
+  let timeCls = change.totalSecs <= 300 ? 'time-urgent' : (change.totalSecs <= 900 ? 'time-warn' : '');
   let html = '<table><thead><tr><th>币种</th><th>费率变化倒计时</th><th>资金费率</th><th>利润</th></tr></thead><tbody>';
   filtered.forEach(o => {
     const cls = o.ratePct > 0 ? 'positive' : (o.ratePct < 0 ? 'negative' : '');
     const profitCls = o.profit ? 'profit' : 'no-profit';
     const profitText = o.profit ? '+' + o.netPct.toFixed(3) + '%' : '无';
-    html += `<tr>
-      <td><strong>${o.symbol}</strong></td>
-      <td class="${timeCls}">${o.changeText}</td>
-      <td class="${cls}">${o.ratePct.toFixed(4)}%</td>
-      <td class="${profitCls}">${profitText}</td>
-    </tr>`;
+    html += `<tr><td><strong>${o.symbol}</strong></td><td class="${timeCls}">${o.changeText}</td><td class="${cls}">${o.ratePct.toFixed(4)}%</td><td class="${profitCls}">${profitText}</td></tr>`;
   });
   html += '</tbody></table>';
   document.getElementById('tableContainer').innerHTML = html;
 }
 
+loadStatus();
 fetchData();
 setInterval(fetchData, 2000);
 </script>

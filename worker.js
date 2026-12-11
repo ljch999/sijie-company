@@ -4,16 +4,37 @@ const COST_PCT = 0.10;
 const POSITION_USDT = 100;
 const LEVERAGE = 2;
 
+// 简单状态（重启会重置，建议用 KV 持久化）
+let tradingEnabled = false;
+
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runArbitrage(env));
+    if (tradingEnabled) {
+      ctx.waitUntil(runArbitrage(env));
+    }
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const target = url.searchParams.get('url');
+
     if (request.method === 'OPTIONS') {
-      return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS' } });
+      return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
+
+    if (url.pathname === '/toggle') {
+      const on = url.searchParams.get('on') === '1';
+      tradingEnabled = on;
+      return new Response(JSON.stringify({ ok: true, enabled: tradingEnabled }), {
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+      });
+    }
+
+    if (url.pathname === '/status') {
+      return new Response(JSON.stringify({ enabled: tradingEnabled }), {
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+      });
+    }
+
     if (target) {
       try {
         const res = await fetch(target);
@@ -23,10 +44,13 @@ export default {
         return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       }
     }
+
     if (url.pathname === '/run') {
+      if (!tradingEnabled) return new Response(JSON.stringify({ ok: false, msg: 'trading disabled' }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       const result = await runArbitrage(env);
       return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
+
     return new Response('ok');
   }
 };
@@ -84,7 +108,6 @@ async function runArbitrage(env) {
       const absRate = Math.abs(rate * 100);
       if (absRate <= COST_PCT) return;
       const netPct = absRate - COST_PCT;
-      // 2倍杠杆后的资金回报
       const leveragedPct = netPct * LEVERAGE;
       if (!best || leveragedPct > best.leveragedPct) {
         best = { pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut' };
@@ -92,30 +115,17 @@ async function runArbitrage(env) {
     });
     if (!best) return { ok: true, msg: 'no opportunity' };
 
-    // 设置逐仓 + 2倍杠杆
     await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
     const notional = POSITION_USDT * LEVERAGE;
     const qty = (notional / best.spotPrice).toFixed(2);
     const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
 
-    const futBody = JSON.stringify({
-      contract: best.pair,
-      size: futSize,
-      price: '0',
-      tif: 'ioc'
-    });
+    const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
     const futOrder = await gateRequest(env, 'POST', '/futures/usdt/orders', futBody);
 
     const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
-    const spotBody = JSON.stringify({
-      currency_pair: best.pair,
-      side: spotSide,
-      amount: qty,
-      type: 'market',
-      time_in_force: 'ioc',
-      account: 'spot'
-    });
+    const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qty, type: 'market', time_in_force: 'ioc', account: 'spot' });
     const spotOrder = await gateRequest(env, 'POST', '/spot/orders', spotBody);
 
     return { ok: true, msg: 'done', best, futOrder, spotOrder };
