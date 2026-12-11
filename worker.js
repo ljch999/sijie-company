@@ -177,7 +177,7 @@ async function runArbitrage(env) {
     if (!balance.ok) return { ok: false, msg: 'balance error' };
 
     const totalUsdt = parseFloat(balance.total);
-    if (totalUsdt < 2) return { ok: false, msg: 'insufficient balance' };
+    if (totalUsdt < 1) return { ok: false, msg: 'insufficient balance' };
 
     const useUsdt = totalUsdt / 2;
 
@@ -190,7 +190,8 @@ async function runArbitrage(env) {
     const spotMap = {};
     spot.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
 
-    let best = null;
+    // 收集所有符合条件的，按利润排序
+    let candidates = [];
     fut.forEach(f => {
       if (!f.contract || !f.last || f.funding_rate == null) return;
       const pair = f.contract;
@@ -203,28 +204,41 @@ async function runArbitrage(env) {
       if (absRate <= COST_PCT) return;
       const netPct = absRate - COST_PCT;
       const leveragedPct = netPct * LEVERAGE;
-      if (!best || leveragedPct > best.leveragedPct) {
-        best = { pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut', minOrder };
-      }
+      candidates.push({ pair, spotPrice: spotMap[pair], ratePct: rate * 100, netPct, leveragedPct, dir: rate > 0 ? 'short_fut' : 'long_fut', minOrder });
     });
-    if (!best) return { ok: true, msg: 'no opportunity under 5U', secsToSettle };
+    candidates.sort((a, b) => b.leveragedPct - a.leveragedPct);
 
-    await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
+    if (candidates.length === 0) return { ok: true, msg: 'no opportunity', secsToSettle };
 
-    const qty = (useUsdt / best.spotPrice).toFixed(2);
-    const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
-    const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
+    // 找第一个钱够开的
+    for (const best of candidates) {
+      const qty = useUsdt / best.spotPrice;
+      if (qty * best.spotPrice < best.minOrder) continue;
+      if (useUsdt < best.minOrder) continue;
 
-    const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
-    const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qty, type: 'market', time_in_force: 'ioc', account: 'unified' });
+      await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
-    const [futOrder, spotOrder] = await Promise.all([
-      gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
-      gateRequest(env, 'POST', '/spot/orders', spotBody)
-    ]);
+      const qtyStr = qty.toFixed(2);
+      const futSize = best.dir === 'short_fut' ? -parseFloat(qtyStr) : parseFloat(qtyStr);
+      const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
-    openedPositions[best.pair] = { futSize, spotSide, qty };
-    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: useUsdt.toFixed(1) };
+      const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
+      const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qtyStr, type: 'market', time_in_force: 'ioc', account: 'unified' });
+
+      const [futOrder, spotOrder] = await Promise.all([
+        gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
+        gateRequest(env, 'POST', '/spot/orders', spotBody)
+      ]);
+
+      // 检查是否成交
+      if (futOrder.id && spotOrder.id) {
+        openedPositions[best.pair] = { futSize, spotSide, qty: qtyStr };
+        return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: useUsdt.toFixed(1) };
+      }
+      // 没成交就跳过下一个
+    }
+
+    return { ok: true, msg: 'no affordable opportunity', secsToSettle, tried: candidates.length };
   } catch (e) {
     return { ok: false, error: e.message };
   }
