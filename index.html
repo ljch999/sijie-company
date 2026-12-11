@@ -20,7 +20,7 @@ body { overflow: hidden; background: #000; font-family: system-ui, sans-serif; t
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-<div id="info"><strong>思杰公司</strong> · GTA风格</div>
+<div id="info"><strong>思杰公司</strong> · GTA风格（上下左右滑动转视角）</div>
 <div id="status">正常运营</div>
 <div id="joystick"><div id="knob"></div></div>
 <div id="interact">互动</div>
@@ -199,7 +199,7 @@ const employees = [createChar('李明', 0x43a047, -10, 14), createChar('王芳',
 const joystick = document.getElementById('joystick');
 const knob = document.getElementById('knob');
 let joyActive = false, joyVec = {x:0,y:0}, joyTouchId = null;
-let yaw = 0, pitch = 0.18, lookTouchId = null, lastLookX = 0, lastLookY = 0;
+let yaw = 0, pitch = 0.15, lookTouchId = null, lastLookX = 0, lastLookY = 0;
 function getJoyCenter() {
   const r = joystick.getBoundingClientRect();
   return { x: r.left + r.width/2, y: r.top + r.height/2 };
@@ -216,7 +216,7 @@ document.body.addEventListener('touchstart', e => {
   for (const t of e.changedTouches) {
     if (t.clientX < window.innerWidth*0.45 && t.clientY > window.innerHeight*0.35 && joyTouchId === null) {
       joyTouchId = t.identifier; joyActive = true; updateJoy(t);
-    } else if (t.clientX > window.innerWidth*0.38 && lookTouchId === null) {
+    } else if (t.clientX > window.innerWidth*0.35 && lookTouchId === null) {
       lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY;
     }
   }
@@ -226,9 +226,10 @@ document.body.addEventListener('touchmove', e => {
   for (const t of e.changedTouches) {
     if (t.identifier === joyTouchId) updateJoy(t);
     else if (t.identifier === lookTouchId) {
-      yaw -= (t.clientX - lastLookX)*0.0055;
-      pitch += (t.clientY - lastLookY)*0.0035;
-      pitch = Math.max(-0.45, Math.min(0.85, pitch));
+      // Horizontal: yaw, Vertical: pitch (up/down look) - more sensitive
+      yaw -= (t.clientX - lastLookX) * 0.006;
+      pitch -= (t.clientY - lastLookY) * 0.005;
+      pitch = Math.max(-0.6, Math.min(1.0, pitch));
       lastLookX = t.clientX; lastLookY = t.clientY;
     }
   }
@@ -276,9 +277,14 @@ function animate() {
   }
   boss.position.x = Math.max(-320, Math.min(320, boss.position.x));
   boss.position.z = Math.max(-320, Math.min(320, boss.position.z));
-  const offset = new THREE.Vector3(Math.sin(yaw)*camDist, 7 + Math.sin(pitch)*4, Math.cos(yaw)*camDist);
+  // Camera offset uses both yaw and pitch for full look
+  const offset = new THREE.Vector3(
+    Math.sin(yaw) * Math.cos(pitch) * camDist,
+    5 + Math.sin(pitch) * 8,
+    Math.cos(yaw) * Math.cos(pitch) * camDist
+  );
   camera.position.lerp(boss.position.clone().add(offset), 0.12);
-  camera.lookAt(boss.position.clone().add(new THREE.Vector3(0,2,0)));
+  camera.lookAt(boss.position.clone().add(new THREE.Vector3(0, 1.8, 0)));
   cars.forEach(c => {
     c.position.z += c.userData.speed * c.userData.dir * dt;
     if (Math.abs(c.position.z) > 300) c.userData.dir *= -1;
