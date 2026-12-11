@@ -190,7 +190,10 @@ async function runArbitrage(env) {
     const totalUsdt = bal.usdt;
     if (totalUsdt < 6) return { ok: false, msg: 'insufficient balance', total: totalUsdt };
 
-    const useUsdt = Math.min(totalUsdt / 2, 5);
+    // 正确分配：现货用 2/3，永续保证金用 1/3（2倍杠杆下名义价值相等）
+    const spotUsdt = (totalUsdt * 2 / 3);
+    const futMargin = totalUsdt / 3;
+    const notional = spotUsdt;
 
     const [spotRes, futRes] = await Promise.all([
       fetch(GATE_HOST + PREFIX + '/spot/tickers'),
@@ -221,11 +224,11 @@ async function runArbitrage(env) {
     if (candidates.length === 0) return { ok: true, msg: 'no opportunity', secsToSettle };
 
     for (const best of candidates) {
-      if (useUsdt < 3) continue;
+      if (spotUsdt < 3) continue;
 
       const info = contractInfo[best.pair];
       const quanto = info ? info.quanto : 1;
-      const contracts = Math.floor((useUsdt / best.spotPrice) / quanto);
+      const contracts = Math.floor((notional / best.spotPrice) / quanto);
       if (contracts < 1) continue;
       const futSize = -contracts;
       const coinQty = contracts * quanto;
@@ -248,7 +251,7 @@ async function runArbitrage(env) {
       const spotBody = JSON.stringify({
         currency_pair: best.pair,
         side: 'buy',
-        amount: useUsdt.toFixed(2),
+        amount: spotUsdt.toFixed(2),
         type: 'market',
         time_in_force: 'ioc',
         account: 'unified'
@@ -263,9 +266,9 @@ async function runArbitrage(env) {
       const spotOk = spotOrder && spotOrder.id && (spotOrder.status === 'closed' || spotOrder.status === 'finished');
 
       if (futOk && spotOk) {
-        positions[best.pair] = { futSize, coinQty: coinQty.toFixed(2), used: useUsdt };
+        positions[best.pair] = { futSize, coinQty: coinQty.toFixed(2), used: spotUsdt };
         await savePositions(env, positions);
-        return { ok: true, msg: 'opened', best, futOrder, spotOrder, used: useUsdt.toFixed(1), leverage: LEVERAGE };
+        return { ok: true, msg: 'opened', best, spotUsdt: spotUsdt.toFixed(1), futMargin: futMargin.toFixed(1), notional: notional.toFixed(1), leverage: LEVERAGE };
       }
 
       if (futOk || spotOk) {
