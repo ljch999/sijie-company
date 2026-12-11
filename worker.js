@@ -5,14 +5,12 @@ const LEVERAGE = 2;
 const OPEN_BEFORE_SEC = 90;
 const MAX_MIN_ORDER = 5;
 
-let tradingEnabled = false;
-let openedPositions = {};
-let startBalance = null;
 let contractInfo = {};
 
 export default {
   async scheduled(event, env, ctx) {
-    if (tradingEnabled) ctx.waitUntil(runArbitrage(env));
+    const enabled = await env.STATE.get('enabled');
+    if (enabled === '1') ctx.waitUntil(runArbitrage(env));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -21,20 +19,24 @@ export default {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
     if (url.pathname === '/toggle') {
-      tradingEnabled = url.searchParams.get('on') === '1';
-      if (tradingEnabled && !startBalance) {
+      const on = url.searchParams.get('on') === '1';
+      await env.STATE.put('enabled', on ? '1' : '0');
+      if (on) {
         const b = await getBalance(env);
-        if (b.ok) startBalance = parseFloat(b.total);
+        if (b.ok) await env.STATE.put('startBalance', b.total);
       }
-      return new Response(JSON.stringify({ ok: true, enabled: tradingEnabled }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ ok: true, enabled: on }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/status') {
-      return new Response(JSON.stringify({ enabled: tradingEnabled, positions: Object.keys(openedPositions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      const enabled = await env.STATE.get('enabled');
+      const positions = await env.STATE.get('positions', 'json') || {};
+      return new Response(JSON.stringify({ enabled: enabled === '1', positions: Object.keys(positions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/balance') {
       const balance = await getBalance(env);
-      if (balance.ok && startBalance) {
-        balance.pnl = (parseFloat(balance.total) - startBalance).toFixed(1);
+      const start = await env.STATE.get('startBalance');
+      if (balance.ok && start) {
+        balance.pnl = (parseFloat(balance.total) - parseFloat(start)).toFixed(1);
       }
       return new Response(JSON.stringify(balance), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
@@ -48,7 +50,8 @@ export default {
       }
     }
     if (url.pathname === '/run') {
-      if (!tradingEnabled) return new Response(JSON.stringify({ ok: false, msg: 'disabled' }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      const enabled = await env.STATE.get('enabled');
+      if (enabled !== '1') return new Response(JSON.stringify({ ok: false, msg: 'disabled' }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       const result = await runArbitrage(env);
       return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
@@ -137,10 +140,19 @@ function getMinOrderValue(pair, price) {
   return info.sizeMin * info.quanto * price;
 }
 
+async function getPositions(env) {
+  return await env.STATE.get('positions', 'json') || {};
+}
+
+async function savePositions(env, positions) {
+  await env.STATE.put('positions', JSON.stringify(positions));
+}
+
 async function closePositions(env) {
+  const positions = await getPositions(env);
   const results = [];
-  for (const pair of Object.keys(openedPositions)) {
-    const pos = openedPositions[pair];
+  for (const pair of Object.keys(positions)) {
+    const pos = positions[pair];
     const futClose = await gateRequest(env, 'POST', '/futures/usdt/orders', JSON.stringify({
       contract: pair, size: -pos.futSize, price: '0', tif: 'ioc', reduce_only: true
     }));
@@ -148,16 +160,18 @@ async function closePositions(env) {
       currency_pair: pair, side: pos.spotSide === 'buy' ? 'sell' : 'buy', amount: pos.qty, type: 'market', account: 'unified'
     }));
     results.push({ pair, futClose, spotClose });
-    delete openedPositions[pair];
+    delete positions[pair];
   }
+  await savePositions(env, positions);
   return results;
 }
 
 async function runArbitrage(env) {
   if (!env.GATE_API_KEY || !env.GATE_API_SECRET) return { ok: false, msg: 'no key' };
   const secsToSettle = getSecondsToSettle();
+  const positions = await getPositions(env);
 
-  if (secsToSettle > 3600 && Object.keys(openedPositions).length > 0) {
+  if (secsToSettle > 3600 && Object.keys(positions).length > 0) {
     const closed = await closePositions(env);
     return { ok: true, msg: 'closed', closed };
   }
@@ -166,7 +180,7 @@ async function runArbitrage(env) {
     return { ok: true, msg: 'waiting', secsToSettle };
   }
 
-  if (Object.keys(openedPositions).length > 0) {
+  if (Object.keys(positions).length > 0) {
     return { ok: true, msg: 'already opened', secsToSettle };
   }
 
@@ -212,7 +226,6 @@ async function runArbitrage(env) {
     for (const best of candidates) {
       if (useUsdt < best.minOrder) continue;
 
-      // 设置逐仓模式
       await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
         mode: 'ISOLATED',
         contract: best.pair
@@ -223,19 +236,8 @@ async function runArbitrage(env) {
       const futSize = best.dir === 'short_fut' ? -parseFloat(qtyStr) : parseFloat(qtyStr);
       const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
-      const futBody = JSON.stringify({
-        contract: best.pair,
-        size: futSize,
-        price: '0',
-        tif: 'ioc'
-      });
-      const spotBody = JSON.stringify({
-        currency_pair: best.pair,
-        side: spotSide,
-        amount: qtyStr,
-        type: 'market',
-        account: 'unified'
-      });
+      const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
+      const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qtyStr, type: 'market', account: 'unified' });
 
       const [futOrder, spotOrder] = await Promise.all([
         gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
@@ -243,7 +245,8 @@ async function runArbitrage(env) {
       ]);
 
       if (futOrder.id && spotOrder.id) {
-        openedPositions[best.pair] = { futSize, spotSide, qty: qtyStr };
+        positions[best.pair] = { futSize, spotSide, qty: qtyStr };
+        await savePositions(env, positions);
         return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: useUsdt.toFixed(1) };
       }
     }
