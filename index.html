@@ -101,7 +101,17 @@ tr:hover { background: #161b22; }
 .negative { color: #f85149; font-weight: 600; }
 .dir { font-size: 0.7rem; color: #8b949e; }
 .empty { text-align: center; color: #8b949e; padding: 20px 16px; }
-.error-box { background: #5a1a1a; border: 1px solid #f85149; border-radius: 8px; padding: 12px; margin: 12px; font-size: 0.85rem; color: #f0c14b; }
+.error-box { background: #5a1a1a; border: 1px solid #f85149; border-radius: 8px; padding: 16px; margin: 12px; font-size: 0.85rem; color: #f0c14b; text-align: center; }
+.retry-btn {
+  margin-top: 12px;
+  background: #238636;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
 
 .nav {
   position: fixed;
@@ -181,14 +191,17 @@ tr:hover { background: #161b22; }
 <script>
 const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
 const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
-const PROXY = 'https://corsproxy.io/?';
+const PROXIES = [
+  'https://corsproxy.io/?',
+  'https://api.allorigins.win/raw?url='
+];
 
 let trading = false;
 let timer = null;
 let spotData = [];
 let futuresData = [];
 let allList = [];
-let useProxy = false;
+let proxyIndex = 0;
 
 function showPage(name) {
   document.getElementById('pageControl').classList.toggle('active', name === 'control');
@@ -209,7 +222,6 @@ function toggle() {
     status.textContent = '真实套利已开启';
     status.className = 'status-text running';
     mode.textContent = '真实资金对冲模式（需要 API Key）';
-    alert('真实套利已标记开启。\n\n实际下单需要 Gate API Key + Secret。');
   } else {
     btn.textContent = '开启';
     btn.className = 'big-btn off';
@@ -219,21 +231,31 @@ function toggle() {
   }
 }
 
-async function fetchWithFallback(url) {
-  const target = useProxy ? PROXY + encodeURIComponent(url) : url;
+async function fetchUrl(url) {
+  // 先试代理
+  for (let i = 0; i < PROXIES.length; i++) {
+    const p = PROXIES[(proxyIndex + i) % PROXIES.length];
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 12000);
+      const res = await fetch(p + encodeURIComponent(url), { signal: controller.signal });
+      clearTimeout(t);
+      if (res.ok) {
+        proxyIndex = (proxyIndex + i) % PROXIES.length;
+        return await res.json();
+      }
+    } catch (e) { /* next */ }
+  }
+  // 最后试直连
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  const t = setTimeout(() => controller.abort(), 10000);
   try {
-    const res = await fetch(target, { signal: controller.signal });
-    clearTimeout(timeout);
-    if (!res.ok) throw new Error(res.status);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(t);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     return await res.json();
   } catch (e) {
-    clearTimeout(timeout);
-    if (!useProxy) {
-      useProxy = true;
-      return fetchWithFallback(url);
-    }
+    clearTimeout(t);
     throw e;
   }
 }
@@ -242,12 +264,12 @@ async function fetchData() {
   const statusEl = document.getElementById('marketStatus');
   const tableEl = document.getElementById('tableContainer');
   try {
-    statusEl.textContent = useProxy ? '代理连接中...' : '连接中...';
+    statusEl.textContent = '连接中...';
     statusEl.style.color = '#8b949e';
 
     const [spot, fut] = await Promise.all([
-      fetchWithFallback(SPOT_URL),
-      fetchWithFallback(FUTURES_URL)
+      fetchUrl(SPOT_URL),
+      fetchUrl(FUTURES_URL)
     ]);
 
     if (!Array.isArray(spot) || !Array.isArray(fut)) throw new Error('数据格式错误');
@@ -255,13 +277,13 @@ async function fetchData() {
     futuresData = fut;
     buildList();
     render();
-    statusEl.textContent = '实时 · ' + allList.length + ' 个' + (useProxy ? ' (代理)' : '');
+    statusEl.textContent = '实时 · ' + allList.length + ' 个';
     statusEl.style.color = '#3fb950';
   } catch (e) {
     console.error(e);
     statusEl.textContent = '失败';
     statusEl.style.color = '#f85149';
-    tableEl.innerHTML = '<div class="error-box">加载失败：' + (e.message || e) + '<br><br>可能原因：网络限制、API 暂时不可用。<br>请稍后刷新重试，或切换网络。</div>';
+    tableEl.innerHTML = `<div class="error-box">加载失败<br><br>${e.message || '网络错误'}<br><br>可能是网络限制访问 Gate API。<br><button class="retry-btn" onclick="fetchData()">重试</button></div>`;
   }
 }
 
@@ -332,7 +354,7 @@ function render() {
 }
 
 fetchData();
-setInterval(fetchData, 6000);
+setInterval(fetchData, 8000);
 </script>
 </body>
 </html>
