@@ -34,6 +34,7 @@ body {
 .btn.on { background: #238636; color: white; }
 .status { font-size: 0.85rem; color: #8b949e; padding: 0 16px 8px; }
 .status.running { color: #3fb950; }
+.status.error { color: #f85149; }
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -98,7 +99,7 @@ tr:hover { background: #161b22; }
 </div>
 
 <div class="list-wrap" id="listWrap" style="display:none;">
-  <div id="tableContainer">加载中...</div>
+  <div id="tableContainer">点开启后加载</div>
 </div>
 
 <div class="footer">
@@ -115,26 +116,30 @@ let spotData = [];
 let futuresData = [];
 let allList = [];
 
+function setStatus(text, cls) {
+  const bar = document.getElementById('statusBar');
+  bar.textContent = text;
+  bar.className = 'status ' + (cls || '');
+}
+
 function toggle() {
   running = !running;
   const btn = document.getElementById('mainBtn');
-  const bar = document.getElementById('statusBar');
 
   if (running) {
     btn.textContent = '关闭';
     btn.className = 'btn on';
-    bar.textContent = '运行中 · 正在监控 Gate 全部币种';
-    bar.className = 'status running';
+    setStatus('正在拉取数据...', 'running');
     document.getElementById('stats').style.display = 'grid';
     document.getElementById('searchWrap').style.display = 'block';
     document.getElementById('listWrap').style.display = 'block';
+    document.getElementById('tableContainer').innerHTML = '正在加载 Gate 行情...';
     fetchData();
-    timer = setInterval(fetchData, 4000);
+    timer = setInterval(fetchData, 5000);
   } else {
     btn.textContent = '开启';
     btn.className = 'btn off';
-    bar.textContent = '已停止';
-    bar.className = 'status';
+    setStatus('已停止');
     document.getElementById('stats').style.display = 'none';
     document.getElementById('searchWrap').style.display = 'none';
     document.getElementById('listWrap').style.display = 'none';
@@ -145,17 +150,25 @@ function toggle() {
 async function fetchData() {
   if (!running) return;
   try {
+    setStatus('正在拉取 Gate 数据...', 'running');
     const [spotRes, futRes] = await Promise.all([
       fetch(SPOT_URL),
       fetch(FUTURES_URL)
     ]);
-    if (!spotRes.ok || !futRes.ok) throw new Error();
+    if (!spotRes.ok) throw new Error('现货 API ' + spotRes.status);
+    if (!futRes.ok) throw new Error('合约 API ' + futRes.status);
     spotData = await spotRes.json();
     futuresData = await futRes.json();
+    if (!Array.isArray(spotData) || !Array.isArray(futuresData)) {
+      throw new Error('数据格式错误');
+    }
     buildList();
     render();
+    setStatus('运行中 · 已加载 ' + allList.length + ' 个币种', 'running');
   } catch (e) {
-    document.getElementById('statusBar').textContent = '运行中 · 数据拉取失败';
+    console.error(e);
+    setStatus('拉取失败: ' + e.message, 'error');
+    document.getElementById('tableContainer').innerHTML = '<p style="color:#f85149;padding:12px;">加载失败：' + e.message + '<br>请检查网络或稍后重试</p>';
   }
 }
 
@@ -167,14 +180,15 @@ function buildList() {
 
   allList = [];
   futuresData.forEach(f => {
-    if (!f.contract || !f.last || f.funding_rate === undefined) return;
+    if (!f.contract || !f.last || f.funding_rate === undefined || f.funding_rate === null) return;
     const pair = f.contract;
     if (!spotMap[pair]) return;
     const rate = parseFloat(f.funding_rate);
-    if (Math.abs(rate) < 0.00005) return;
+    if (isNaN(rate) || Math.abs(rate) < 0.00001) return;
 
     const spot = spotMap[pair];
     const fut = parseFloat(f.last);
+    if (isNaN(spot) || isNaN(fut) || spot <= 0) return;
     const basis = ((fut - spot) / spot) * 100;
     const ratePct = rate * 100;
     const apr = ratePct * 3 * 365;
@@ -198,16 +212,18 @@ function buildList() {
   document.getElementById('oppCount').textContent = allList.length;
   if (allList.length) {
     document.getElementById('maxApr').textContent = Math.abs(allList[0].apr).toFixed(1) + '%';
+  } else {
+    document.getElementById('maxApr').textContent = '--';
   }
 }
 
 function render() {
   const q = (document.getElementById('search').value || '').toUpperCase().trim();
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
-  const show = filtered.slice(0, 120);
+  const show = filtered.slice(0, 150);
 
   if (show.length === 0) {
-    document.getElementById('tableContainer').innerHTML = '<p style="color:#8b949e;padding:16px;text-align:center;">暂无数据</p>';
+    document.getElementById('tableContainer').innerHTML = '<p style="color:#8b949e;padding:16px;text-align:center;">暂无符合条件的币种</p>';
     return;
   }
 
@@ -224,8 +240,8 @@ function render() {
     </tr>`;
   });
   html += '</tbody></table>';
-  if (filtered.length > 120) {
-    html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 120 条，共 ${filtered.length} 条，可搜索缩小范围</p>`;
+  if (filtered.length > 150) {
+    html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 150 条，共 ${filtered.length} 条，可搜索</p>`;
   }
   document.getElementById('tableContainer').innerHTML = html;
 }
