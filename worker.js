@@ -145,7 +145,7 @@ async function closePositions(env) {
       contract: pair, size: -pos.futSize, price: '0', tif: 'ioc', reduce_only: true
     }));
     const spotClose = await gateRequest(env, 'POST', '/spot/orders', JSON.stringify({
-      currency_pair: pair, side: pos.spotSide === 'buy' ? 'sell' : 'buy', amount: pos.qty, type: 'market', time_in_force: 'ioc', account: 'unified'
+      currency_pair: pair, side: pos.spotSide === 'buy' ? 'sell' : 'buy', amount: pos.qty, type: 'market', account: 'unified'
     }));
     results.push({ pair, futClose, spotClose });
     delete openedPositions[pair];
@@ -190,7 +190,6 @@ async function runArbitrage(env) {
     const spotMap = {};
     spot.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
 
-    // 收集所有符合条件的，按利润排序
     let candidates = [];
     fut.forEach(f => {
       if (!f.contract || !f.last || f.funding_rate == null) return;
@@ -210,32 +209,43 @@ async function runArbitrage(env) {
 
     if (candidates.length === 0) return { ok: true, msg: 'no opportunity', secsToSettle };
 
-    // 找第一个钱够开的
     for (const best of candidates) {
-      const qty = useUsdt / best.spotPrice;
-      if (qty * best.spotPrice < best.minOrder) continue;
       if (useUsdt < best.minOrder) continue;
 
-      await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
+      // 设置逐仓模式
+      await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
+        mode: 'ISOLATED',
+        contract: best.pair
+      }));
 
+      const qty = useUsdt / best.spotPrice;
       const qtyStr = qty.toFixed(2);
       const futSize = best.dir === 'short_fut' ? -parseFloat(qtyStr) : parseFloat(qtyStr);
       const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
-      const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
-      const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qtyStr, type: 'market', time_in_force: 'ioc', account: 'unified' });
+      const futBody = JSON.stringify({
+        contract: best.pair,
+        size: futSize,
+        price: '0',
+        tif: 'ioc'
+      });
+      const spotBody = JSON.stringify({
+        currency_pair: best.pair,
+        side: spotSide,
+        amount: qtyStr,
+        type: 'market',
+        account: 'unified'
+      });
 
       const [futOrder, spotOrder] = await Promise.all([
         gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
         gateRequest(env, 'POST', '/spot/orders', spotBody)
       ]);
 
-      // 检查是否成交
       if (futOrder.id && spotOrder.id) {
         openedPositions[best.pair] = { futSize, spotSide, qty: qtyStr };
         return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: useUsdt.toFixed(1) };
       }
-      // 没成交就跳过下一个
     }
 
     return { ok: true, msg: 'no affordable opportunity', secsToSettle, tried: candidates.length };
