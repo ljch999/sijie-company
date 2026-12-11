@@ -22,20 +22,27 @@ export default {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
     if (url.pathname === '/debug') {
+      let kvTest = null;
+      if (env.STATE) {
+        try {
+          await env.STATE.put('test', 'ok');
+          kvTest = await env.STATE.get('test');
+        } catch (e) { kvTest = e.message; }
+      }
       return new Response(JSON.stringify({
         hasState: !!env.STATE,
-        stateType: typeof env.STATE,
+        kvTest,
         keys: Object.keys(env).filter(k => !k.startsWith('GATE'))
       }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/toggle') {
       const on = url.searchParams.get('on') === '1';
-      await setEnabled(env, on);
+      const result = await setEnabled(env, on);
       if (on) {
         const b = await getBalance(env);
         if (b.ok) await setStartBalance(env, b.total);
       }
-      return new Response(JSON.stringify({ ok: true, enabled: on, hasKV: !!env.STATE }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ ok: true, enabled: on, result }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/status') {
       const enabled = await getEnabled(env);
@@ -65,7 +72,7 @@ export default {
     }
     if (url.pathname === '/run') {
       const enabled = await getEnabled(env);
-      if (!enabled) return new Response(JSON.stringify({ ok: false, msg: 'disabled' }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      if (!enabled) return new Response(JSON.stringify({ ok: false, msg: 'disabled', hasKV: !!env.STATE }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       const result = await runArbitrage(env);
       return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
@@ -83,8 +90,13 @@ async function getEnabled(env) {
 async function setEnabled(env, on) {
   memEnabled = on;
   if (env.STATE) {
-    try { await env.STATE.put('enabled', on ? '1' : '0'); } catch {}
+    try {
+      await env.STATE.put('enabled', on ? '1' : '0');
+      const check = await env.STATE.get('enabled');
+      return { wrote: true, check };
+    } catch (e) { return { wrote: false, error: e.message }; }
   }
+  return { wrote: false, reason: 'no kv' };
 }
 
 async function getStartBalance(env) {
