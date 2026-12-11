@@ -97,6 +97,7 @@ let spotData = [];
 let futuresData = [];
 let allList = [];
 let lastSuccess = 0;
+let fetching = false;
 
 function showPage(name) {
   document.getElementById('pageControl').classList.toggle('active', name === 'control');
@@ -126,19 +127,17 @@ function toggle() {
 }
 
 async function tryFetch(url) {
-  // Worker 代理优先
   try {
     const proxy = WORKER + '?url=' + encodeURIComponent(url);
     const c = new AbortController();
-    const t = setTimeout(() => c.abort(), 15000);
+    const t = setTimeout(() => c.abort(), 8000);
     const res = await fetch(proxy, { signal: c.signal });
     clearTimeout(t);
     if (res.ok) return await res.json();
   } catch (e) {}
 
-  // 直连
   const c = new AbortController();
-  const t = setTimeout(() => c.abort(), 12000);
+  const t = setTimeout(() => c.abort(), 8000);
   try {
     const res = await fetch(url, { signal: c.signal });
     clearTimeout(t);
@@ -150,6 +149,8 @@ async function tryFetch(url) {
 }
 
 async function fetchData() {
+  if (fetching) return;
+  fetching = true;
   const statusEl = document.getElementById('marketStatus');
   const staleEl = document.getElementById('staleHint');
   try {
@@ -183,6 +184,7 @@ async function fetchData() {
       document.getElementById('tableContainer').innerHTML = '<p class="empty">加载失败，正在重试...</p>';
     }
   }
+  fetching = false;
 }
 
 function buildList() {
@@ -229,7 +231,7 @@ function render() {
 }
 
 fetchData();
-setInterval(fetchData, 5000);
+setInterval(fetchData, 2000);
 </script>
 </body>
 </html>
