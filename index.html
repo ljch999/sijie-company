@@ -35,13 +35,8 @@ body {
   font-size: 1.3rem;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s;
 }
-.big-btn.off {
-  background: #21262d;
-  color: #8b949e;
-  border: 4px solid #30363d;
-}
+.big-btn.off { background: #21262d; color: #8b949e; border: 4px solid #30363d; }
 .big-btn.on {
   background: linear-gradient(145deg, #da3633, #b62324);
   color: white;
@@ -105,7 +100,8 @@ tr:hover { background: #161b22; }
 .positive { color: #3fb950; font-weight: 600; }
 .negative { color: #f85149; font-weight: 600; }
 .dir { font-size: 0.7rem; color: #8b949e; }
-.empty { text-align: center; color: #8b949e; padding: 40px 16px; }
+.empty { text-align: center; color: #8b949e; padding: 20px 16px; }
+.error-box { background: #5a1a1a; border: 1px solid #f85149; border-radius: 8px; padding: 12px; margin: 12px; font-size: 0.85rem; color: #f0c14b; }
 
 .nav {
   position: fixed;
@@ -156,7 +152,7 @@ tr:hover { background: #161b22; }
 <div class="page" id="pageMarket">
   <div class="market-header">
     <h2>Gate 币种行情</h2>
-    <span id="marketStatus" style="font-size:0.8rem;color:#3fb950;">实时分析中</span>
+    <span id="marketStatus" style="font-size:0.8rem;color:#8b949e;">连接中...</span>
   </div>
   <div class="stats">
     <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
@@ -167,7 +163,7 @@ tr:hover { background: #161b22; }
     <input type="text" id="search" placeholder="搜索币种（BTC、ETH..." oninput="render()">
   </div>
   <div class="list-wrap">
-    <div id="tableContainer" class="empty">正在加载...</div>
+    <div id="tableContainer" class="empty">正在连接 Gate API...</div>
   </div>
 </div>
 
@@ -185,12 +181,14 @@ tr:hover { background: #161b22; }
 <script>
 const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
 const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
+const PROXY = 'https://corsproxy.io/?';
 
 let trading = false;
 let timer = null;
 let spotData = [];
 let futuresData = [];
 let allList = [];
+let useProxy = false;
 
 function showPage(name) {
   document.getElementById('pageControl').classList.toggle('active', name === 'control');
@@ -211,8 +209,7 @@ function toggle() {
     status.textContent = '真实套利已开启';
     status.className = 'status-text running';
     mode.textContent = '真实资金对冲模式（需要 API Key）';
-    // 真实下单逻辑待接入：需要用户提供 Gate API Key + Secret
-    alert('真实套利已标记开启。\n\n实际下单需要你的 Gate API Key 和 Secret。\n请告诉我如何配置密钥（建议用环境变量，不要直接写在代码里）。');
+    alert('真实套利已标记开启。\n\n实际下单需要 Gate API Key + Secret。');
   } else {
     btn.textContent = '开启';
     btn.className = 'big-btn off';
@@ -222,24 +219,49 @@ function toggle() {
   }
 }
 
-async function fetchData() {
+async function fetchWithFallback(url) {
+  const target = useProxy ? PROXY + encodeURIComponent(url) : url;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const [spotRes, futRes] = await Promise.all([
-      fetch(SPOT_URL),
-      fetch(FUTURES_URL)
+    const res = await fetch(target, { signal: controller.signal });
+    clearTimeout(timeout);
+    if (!res.ok) throw new Error(res.status);
+    return await res.json();
+  } catch (e) {
+    clearTimeout(timeout);
+    if (!useProxy) {
+      useProxy = true;
+      return fetchWithFallback(url);
+    }
+    throw e;
+  }
+}
+
+async function fetchData() {
+  const statusEl = document.getElementById('marketStatus');
+  const tableEl = document.getElementById('tableContainer');
+  try {
+    statusEl.textContent = useProxy ? '代理连接中...' : '连接中...';
+    statusEl.style.color = '#8b949e';
+
+    const [spot, fut] = await Promise.all([
+      fetchWithFallback(SPOT_URL),
+      fetchWithFallback(FUTURES_URL)
     ]);
-    if (!spotRes.ok || !futRes.ok) throw new Error('API error');
-    spotData = await spotRes.json();
-    futuresData = await futRes.json();
-    if (!Array.isArray(spotData) || !Array.isArray(futuresData)) throw new Error('format');
+
+    if (!Array.isArray(spot) || !Array.isArray(fut)) throw new Error('数据格式错误');
+    spotData = spot;
+    futuresData = fut;
     buildList();
     render();
-    document.getElementById('marketStatus').textContent = '实时 · ' + allList.length + ' 个';
-    document.getElementById('marketStatus').style.color = '#3fb950';
+    statusEl.textContent = '实时 · ' + allList.length + ' 个' + (useProxy ? ' (代理)' : '');
+    statusEl.style.color = '#3fb950';
   } catch (e) {
     console.error(e);
-    document.getElementById('marketStatus').textContent = '加载失败';
-    document.getElementById('marketStatus').style.color = '#f85149';
+    statusEl.textContent = '失败';
+    statusEl.style.color = '#f85149';
+    tableEl.innerHTML = '<div class="error-box">加载失败：' + (e.message || e) + '<br><br>可能原因：网络限制、API 暂时不可用。<br>请稍后刷新重试，或切换网络。</div>';
   }
 }
 
@@ -309,9 +331,8 @@ function render() {
   document.getElementById('tableContainer').innerHTML = html;
 }
 
-// 行情始终实时拉取
 fetchData();
-setInterval(fetchData, 4000);
+setInterval(fetchData, 6000);
 </script>
 </body>
 </html>
