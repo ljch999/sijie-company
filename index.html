@@ -27,6 +27,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 .stat .label { font-size: 0.7rem; color: #8b949e; }
 .stat .val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
 .stat .val.green { color: #3fb950; }
+.stat .val.warn { color: #d29922; }
+.stat .val.urgent { color: #f85149; }
 .search-wrap { padding: 0 16px 12px; }
 .search-wrap input { width: 100%; background: #0d1117; border: 1px solid #30363d; color: white; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; }
 .list-wrap { padding: 0 12px 20px; }
@@ -38,6 +40,8 @@ tr:hover { background: #161b22; }
 .negative { color: #f85149; font-weight: 600; }
 .profit { color: #3fb950; font-weight: 700; }
 .no-profit { color: #6e7681; }
+.time-urgent { color: #f85149; font-weight: 700; }
+.time-warn { color: #d29922; font-weight: 600; }
 .empty { text-align: center; color: #8b949e; padding: 20px 16px; }
 .stale { font-size: 0.75rem; color: #d29922; padding: 4px 16px; }
 .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #0d1117; border-top: 1px solid #30363d; display: flex; height: 60px; z-index: 100; }
@@ -74,7 +78,7 @@ tr:hover { background: #161b22; }
   <div class="stats">
     <div class="stat"><div class="label">可开仓</div><div class="val green" id="oppCount">0</div></div>
     <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
-    <div class="stat"><div class="label">下次结算</div><div class="val" id="nextSettle">--</div></div>
+    <div class="stat"><div class="label">距离结算</div><div class="val" id="nextSettle">--</div></div>
   </div>
   <div class="search-wrap">
     <input type="text" id="search" placeholder="搜索币种..." oninput="render()">
@@ -135,10 +139,14 @@ function getNextSettle() {
   const settle = new Date(now);
   settle.setUTCHours(next === 24 ? 0 : next, 0, 0, 0);
   if (next === 24) settle.setUTCDate(settle.getUTCDate() + 1);
-  const mins = Math.max(0, Math.round((settle - now) / 60000));
+  const diffMs = settle - now;
+  const mins = Math.max(0, Math.floor(diffMs / 60000));
+  const secs = Math.max(0, Math.floor((diffMs % 60000) / 1000));
   const hh = String(settle.getHours()).padStart(2, '0');
   const mm = String(settle.getMinutes()).padStart(2, '0');
-  return { mins, time: hh + ':' + mm, text: mins + '分' };
+  let text = mins + '分' + secs + '秒';
+  if (mins >= 60) text = Math.floor(mins/60) + '小时' + (mins%60) + '分';
+  return { mins, secs, time: hh + ':' + mm, text, diffMs };
 }
 
 async function tryFetch(url) {
@@ -199,7 +207,15 @@ function buildList() {
   spotData.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
 
   const settle = getNextSettle();
-  document.getElementById('nextSettle').textContent = settle.text;
+  const settleEl = document.getElementById('nextSettle');
+  settleEl.textContent = settle.text;
+  if (settle.mins <= 5) {
+    settleEl.className = 'val urgent';
+  } else if (settle.mins <= 15) {
+    settleEl.className = 'val warn';
+  } else {
+    settleEl.className = 'val';
+  }
 
   allList = [];
   futuresData.forEach(f => {
@@ -225,7 +241,8 @@ function buildList() {
       profit,
       netPct,
       settleMins: settle.mins,
-      settleTime: settle.time
+      settleTime: settle.time,
+      settleText: settle.text
     });
   });
 
@@ -245,6 +262,11 @@ function render() {
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
   if (filtered.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>'; return; }
 
+  const settle = getNextSettle();
+  let timeCls = '';
+  if (settle.mins <= 5) timeCls = 'time-urgent';
+  else if (settle.mins <= 15) timeCls = 'time-warn';
+
   let html = '<table><thead><tr><th>币种</th><th>费率变化</th><th>资金费率</th><th>利润</th></tr></thead><tbody>';
   filtered.forEach(o => {
     const cls = o.ratePct > 0 ? 'positive' : (o.ratePct < 0 ? 'negative' : '');
@@ -252,7 +274,7 @@ function render() {
     const profitText = o.profit ? '+' + o.netPct.toFixed(3) + '%' : '无';
     html += `<tr>
       <td><strong>${o.symbol}</strong></td>
-      <td>${o.settleTime}</td>
+      <td class="${timeCls}">${o.settleTime}<br><span style="font-size:0.7rem;">${o.settleText}</span></td>
       <td class="${cls}">${o.ratePct.toFixed(4)}%</td>
       <td class="${profitCls}">${profitText}</td>
     </tr>`;
