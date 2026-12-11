@@ -23,6 +23,13 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
+    if (url.pathname === '/debug') {
+      return new Response(JSON.stringify({
+        hasSTATE: !!env.STATE,
+        envKeys: Object.keys(env),
+        hasKV: !!env.STATE
+      }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    }
     if (url.pathname === '/' && !url.searchParams.has('url')) {
       const html = await fetch('https://ljch999.github.io/sijie-company/');
       return new Response(await html.text(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
@@ -34,7 +41,7 @@ export default {
     if (url.pathname === '/status') {
       const enabled = await getEnabled(env);
       const positions = await getPositions(env);
-      return new Response(JSON.stringify({ enabled, positions: Object.keys(positions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ enabled, positions: Object.keys(positions), hasKV: !!env.STATE }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/toggle') {
       const on = url.searchParams.get('on') === '1';
