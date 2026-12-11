@@ -1,4 +1,3 @@
-// Gate 套利后台自动下单
 const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
@@ -46,7 +45,7 @@ async function gateRequest(env, method, path, bodyStr) {
   const ts = (Date.now() / 1000).toString();
   const bodyHash = await sha512Hex(bodyStr || '');
   const fullPath = PREFIX + path;
-  const signStr = method + '\n' + fullPath + '\n' + '' + '\n' + bodyHash + '\n' + ts;
+  const signStr = method + '\n' + fullPath + '\n\n' + bodyHash + '\n' + ts;
   const sign = await hmacSha512Hex(env.GATE_API_SECRET, signStr);
   const res = await fetch(GATE_HOST + fullPath, {
     method,
