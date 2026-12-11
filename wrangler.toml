@@ -2,5 +2,6 @@ name = "sijie-company"
 main = "worker.js"
 compatibility_date = "2024-01-01"
 
-[vars]
-# optional
+[[kv_namespaces]]
+binding = "STATE"
+id = "f88c657f120c45ae90e34211"
