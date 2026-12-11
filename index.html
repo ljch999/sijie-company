@@ -30,13 +30,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 .search-wrap { padding: 0 16px 12px; }
 .search-wrap input { width: 100%; background: #0d1117; border: 1px solid #30363d; color: white; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; }
 .list-wrap { padding: 0 12px 20px; }
-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
-th, td { padding: 8px 5px; text-align: left; border-bottom: 1px solid #21262d; }
+table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+th, td { padding: 8px 4px; text-align: left; border-bottom: 1px solid #21262d; }
 th { color: #8b949e; font-weight: 600; position: sticky; top: 0; background: #0a0e17; }
 tr:hover { background: #161b22; }
 .positive { color: #3fb950; font-weight: 600; }
 .negative { color: #f85149; font-weight: 600; }
-.dir { font-size: 0.7rem; color: #8b949e; }
+.dir { font-size: 0.68rem; color: #8b949e; }
+.profit { color: #3fb950; font-weight: 700; }
+.no-profit { color: #6e7681; }
 .empty { text-align: center; color: #8b949e; padding: 20px 16px; }
 .stale { font-size: 0.75rem; color: #d29922; padding: 4px 16px; }
 .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #0d1117; border-top: 1px solid #30363d; display: flex; height: 60px; z-index: 100; }
@@ -54,28 +56,28 @@ tr:hover { background: #161b22; }
     <button class="big-btn off" id="mainBtn" onclick="toggle()">开启</button>
     <div class="status-text" id="statusText">关闭（仅监控）</div>
     <div class="info-box">
-      <strong>当前状态：</strong><span id="modeText">仅监控行情，不下单</span><br><br>
-      <strong>开启后：</strong>使用真实资金自动对冲套利<br>
-      费率 &gt; 0 → 空永续 + 多现货<br>
-      费率 &lt; 0 → 多永续 + 空现货<br>
-      <div class="warn">⚠ 真实下单有风险，需要配置 API Key</div>
+      <strong>排名优先级：</strong><br>
+      1. 离结算时间近<br>
+      2. 资金费率高<br><br>
+      <strong>开仓条件：</strong>扣掉滑点+手续费后还有利润<br>
+      <div class="warn">⚠ 仅监控，真实下单需要 API Key</div>
     </div>
   </div>
 </div>
 
 <div class="page" id="pageMarket">
   <div class="market-header">
-    <h2>Gate 套利币种</h2>
+    <h2>Gate 套利机会</h2>
     <span id="marketStatus" style="font-size:0.8rem;color:#8b949e;">连接中...</span>
   </div>
   <div id="staleHint" class="stale" style="display:none;"></div>
   <div class="stats">
+    <div class="stat"><div class="label">可开仓</div><div class="val green" id="oppCount">0</div></div>
     <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
-    <div class="stat"><div class="label">机会数</div><div class="val green" id="oppCount">0</div></div>
-    <div class="stat"><div class="label">最高年化</div><div class="val green" id="maxApr">--</div></div>
+    <div class="stat"><div class="label">下次结算</div><div class="val" id="nextSettle">--</div></div>
   </div>
   <div class="search-wrap">
-    <input type="text" id="search" placeholder="搜索币种（BTC、ETH..." oninput="render()">
+    <input type="text" id="search" placeholder="搜索币种..." oninput="render()">
   </div>
   <div class="list-wrap">
     <div id="tableContainer" class="empty">正在加载...</div>
@@ -91,6 +93,9 @@ tr:hover { background: #161b22; }
 const WORKER = 'https://sijie-company.lilijiacheng93.workers.dev';
 const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
 const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
+
+// 预估成本：滑点 + 手续费（两边开平）
+const COST_PCT = 0.15; // 大约 0.15%
 
 let trading = false;
 let spotData = [];
@@ -110,20 +115,31 @@ function toggle() {
   trading = !trading;
   const btn = document.getElementById('mainBtn');
   const status = document.getElementById('statusText');
-  const mode = document.getElementById('modeText');
   if (trading) {
     btn.textContent = '关闭';
     btn.className = 'big-btn on';
     status.textContent = '真实套利已开启';
     status.className = 'status-text running';
-    mode.textContent = '真实资金对冲模式';
   } else {
     btn.textContent = '开启';
     btn.className = 'big-btn off';
     status.textContent = '关闭（仅监控）';
     status.className = 'status-text';
-    mode.textContent = '仅监控行情，不下单';
   }
+}
+
+function getNextSettle() {
+  // Gate 资金费通常 00:00, 08:00, 16:00 UTC 结算
+  const now = new Date();
+  const utcHour = now.getUTCHours();
+  const nextHours = [0, 8, 16, 24];
+  let next = nextHours.find(h => h > utcHour);
+  if (next === undefined) next = 24;
+  const settle = new Date(now);
+  settle.setUTCHours(next === 24 ? 0 : next, 0, 0, 0);
+  if (next === 24) settle.setUTCDate(settle.getUTCDate() + 1);
+  const mins = Math.max(0, Math.round((settle - now) / 60000));
+  return { mins, text: mins + '分' };
 }
 
 async function tryFetch(url) {
@@ -135,16 +151,13 @@ async function tryFetch(url) {
     clearTimeout(t);
     if (res.ok) return await res.json();
   } catch (e) {}
-
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 8000);
   try {
     const res = await fetch(url, { signal: c.signal });
     clearTimeout(t);
     if (res.ok) return await res.json();
-  } catch (e) {
-    clearTimeout(t);
-  }
+  } catch (e) { clearTimeout(t); }
   throw new Error('failed');
 }
 
@@ -156,12 +169,7 @@ async function fetchData() {
   try {
     statusEl.textContent = '刷新中...';
     statusEl.style.color = '#8b949e';
-
-    const [spot, fut] = await Promise.all([
-      tryFetch(SPOT_URL),
-      tryFetch(FUTURES_URL)
-    ]);
-
+    const [spot, fut] = await Promise.all([tryFetch(SPOT_URL), tryFetch(FUTURES_URL)]);
     if (!Array.isArray(spot) || !Array.isArray(fut)) throw new Error('format');
     spotData = spot;
     futuresData = fut;
@@ -177,7 +185,7 @@ async function fetchData() {
       statusEl.textContent = '延迟 ' + age + 's';
       statusEl.style.color = '#d29922';
       staleEl.style.display = 'block';
-      staleEl.textContent = '网络不稳定，显示上次数据（' + age + '秒前）';
+      staleEl.textContent = '显示上次数据（' + age + '秒前）';
     } else {
       statusEl.textContent = '失败';
       statusEl.style.color = '#f85149';
@@ -191,6 +199,9 @@ function buildList() {
   const spotMap = {};
   spotData.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
 
+  const settle = getNextSettle();
+  document.getElementById('nextSettle').textContent = settle.text;
+
   allList = [];
   futuresData.forEach(f => {
     if (!f.contract || !f.last || f.funding_rate == null) return;
@@ -201,17 +212,40 @@ function buildList() {
     const spot = spotMap[pair];
     const fut = parseFloat(f.last);
     if (isNaN(spot) || isNaN(fut) || spot <= 0) return;
-    const basis = ((fut - spot) / spot) * 100;
+
     const ratePct = rate * 100;
+    const absRate = Math.abs(ratePct);
+    const basis = ((fut - spot) / spot) * 100;
     const apr = ratePct * 3 * 365;
     const dir = rate > 0 ? '空永续+多现货' : (rate < 0 ? '多永续+空现货' : '-');
-    allList.push({ pair, symbol: pair.replace('_USDT',''), spot, fut, basis, ratePct, apr, dir, absRate: Math.abs(rate) });
+
+    // 扣成本后是否有利润
+    const profit = absRate > COST_PCT;
+    const netPct = absRate - COST_PCT;
+
+    allList.push({
+      pair,
+      symbol: pair.replace('_USDT',''),
+      spot, fut, basis, ratePct, apr, dir,
+      absRate,
+      profit,
+      netPct,
+      settleMins: settle.mins
+    });
   });
 
-  allList.sort((a, b) => b.absRate - a.absRate);
+  // 排名：1. 离结算近（所有币结算时间相同，这里用费率作为第二排序）
+  // 实际上所有币结算时间一样，所以主要按费率高低，但把有利润的排前面
+  allList.sort((a, b) => {
+    // 有利润的排前面
+    if (a.profit !== b.profit) return a.profit ? -1 : 1;
+    // 再按费率绝对值高
+    return b.absRate - a.absRate;
+  });
+
+  const profitable = allList.filter(o => o.profit).length;
   document.getElementById('totalPairs').textContent = allList.length;
-  document.getElementById('oppCount').textContent = allList.length;
-  document.getElementById('maxApr').textContent = allList.length ? Math.abs(allList[0].apr).toFixed(1) + '%' : '--';
+  document.getElementById('oppCount').textContent = profitable;
 }
 
 function render() {
@@ -220,11 +254,18 @@ function render() {
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
   if (filtered.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>'; return; }
 
-  let html = '<table><thead><tr><th>币种</th><th>费率%</th><th>年化%</th><th>基差%</th><th>方向</th></tr></thead><tbody>';
+  let html = '<table><thead><tr><th>币种</th><th>费率%</th><th>净利润</th><th>结算</th><th>方向</th></tr></thead><tbody>';
   filtered.forEach(o => {
     const cls = o.ratePct > 0 ? 'positive' : (o.ratePct < 0 ? 'negative' : '');
-    const basisCls = o.basis > 0 ? 'positive' : (o.basis < 0 ? 'negative' : '');
-    html += `<tr><td><strong>${o.symbol}</strong></td><td class="${cls}">${o.ratePct.toFixed(4)}</td><td class="${cls}">${o.apr.toFixed(1)}</td><td class="${basisCls}">${o.basis.toFixed(2)}</td><td class="dir">${o.dir}</td></tr>`;
+    const profitCls = o.profit ? 'profit' : 'no-profit';
+    const profitText = o.profit ? '+' + o.netPct.toFixed(3) + '%' : '无';
+    html += `<tr>
+      <td><strong>${o.symbol}</strong></td>
+      <td class="${cls}">${o.ratePct.toFixed(4)}</td>
+      <td class="${profitCls}">${profitText}</td>
+      <td>${o.settleMins}分</td>
+      <td class="dir">${o.dir}</td>
+    </tr>`;
   });
   html += '</tbody></table>';
   document.getElementById('tableContainer').innerHTML = html;
