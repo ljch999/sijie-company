@@ -1,440 +1,321 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>思杰公司 · 上海风格 + AI员工</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>贺思杰 · Gate 资金费率套利监控</title>
 <style>
-* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-body { overflow: hidden; background: #000; font-family: system-ui, sans-serif; touch-action: none; }
-#info { position: absolute; top: 8px; left: 8px; color: white; background: rgba(0,0,0,0.7); padding: 6px 10px; border-radius: 8px; font-size: 12px; z-index: 10; pointer-events: none; }
-#status { position: absolute; top: 8px; right: 8px; color: white; background: rgba(0,0,0,0.7); padding: 6px 10px; border-radius: 8px; font-size: 11px; max-width: 170px; z-index: 10; }
-#joystick { position: absolute; bottom: 50px; left: 30px; width: 140px; height: 140px; background: rgba(255,255,255,0.12); border: 3px solid rgba(255,255,255,0.35); border-radius: 50%; z-index: 15; touch-action: none; }
-#knob { position: absolute; width: 56px; height: 56px; background: rgba(255,255,255,0.55); border-radius: 50%; top: 42px; left: 42px; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
-#interact { position: absolute; bottom: 50px; right: 30px; width: 70px; height: 70px; background: #1976d2; border-radius: 50%; color: white; font-size: 15px; font-weight: bold; border: 3px solid white; z-index: 15; display: flex; align-items: center; justify-content: center; }
-#dialog { position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%); width: 85%; background: rgba(0,0,0,0.92); color: white; padding: 12px; border-radius: 12px; display: none; z-index: 20; }
-#dialog h3 { margin-bottom: 6px; color: #4fc3f7; font-size: 15px; }
-#dialog p { margin-bottom: 8px; font-size: 13px; line-height: 1.4; }
-#dialog button { background: #1976d2; color: white; border: none; padding: 7px 12px; margin: 3px 3px 0 0; border-radius: 6px; font-size: 13px; }
-#dialog input { width: 100%; padding: 6px; margin: 6px 0; border-radius: 4px; border: none; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: #0f1419;
+  color: #e6edf3;
+  line-height: 1.5;
+}
+.header {
+  background: linear-gradient(135deg, #1a2332, #0d1b2a);
+  padding: 20px 24px;
+  border-bottom: 1px solid #30363d;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.header h1 { font-size: 1.5rem; color: #58a6ff; }
+.header .status { font-size: 0.9rem; color: #8b949e; }
+.header .status.online { color: #3fb950; }
+.warning {
+  background: #3d2a00;
+  border-left: 4px solid #d29922;
+  padding: 12px 20px;
+  margin: 12px 24px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  color: #f0c14b;
+}
+.container { padding: 20px 24px; max-width: 1500px; margin: 0 auto; }
+.tabs { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+.tab {
+  padding: 10px 20px;
+  background: #21262d;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+.tab.active { background: #1f6feb; border-color: #1f6feb; color: white; }
+.card {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.card h2 { font-size: 1.15rem; margin-bottom: 12px; color: #c9d1d9; }
+table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+th, td { padding: 10px 10px; text-align: left; border-bottom: 1px solid #21262d; }
+th { color: #8b949e; font-weight: 600; background: #0d1117; position: sticky; top: 0; }
+tr:hover { background: #21262d; }
+.positive { color: #3fb950; font-weight: 600; }
+.negative { color: #f85149; font-weight: 600; }
+.neutral { color: #8b949e; }
+.loading { text-align: center; padding: 40px; color: #8b949e; }
+.controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+button {
+  background: #238636;
+  color: white;
+  border: none;
+  padding: 10px 18px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+button:hover { background: #2ea043; }
+button.secondary { background: #21262d; border: 1px solid #30363d; }
+input[type="number"] {
+  background: #0d1117;
+  border: 1px solid #30363d;
+  color: white;
+  padding: 8px 12px;
+  border-radius: 6px;
+  width: 110px;
+}
+.footer {
+  text-align: center;
+  padding: 20px;
+  color: #6e7681;
+  font-size: 0.8rem;
+  border-top: 1px solid #21262d;
+  margin-top: 40px;
+}
+@media (max-width: 768px) {
+  .header { padding: 16px; }
+  .container { padding: 12px; }
+  table { font-size: 0.78rem; }
+  th, td { padding: 8px 5px; }
+}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-<div id="info"><strong>思杰公司</strong> · AI员工（代理版）</div>
-<div id="status">室外 · 上海</div>
-<div id="joystick"><div id="knob"></div></div>
-<div id="interact">互动</div>
-<div id="dialog"></div>
+<div class="header">
+  <div>
+    <h1>贺思杰 · Gate 资金费率套利监控</h1>
+    <div class="status" id="status">正在连接...</div>
+  </div>
+  <div class="status" id="lastUpdate">最后更新: --</div>
+</div>
+
+<div class="warning">
+  <strong>策略说明：</strong>现货 + 永续合约对冲，保持市场中性，主要吃资金费。<br>
+  • 资金费率 &gt; 0（多头付空头）：<strong>空永续 + 多现货</strong>，收取资金费<br>
+  • 资金费率 &lt; 0（空头付多头）：<strong>多永续 + 空现货</strong>，收取资金费<br>
+  <strong>风险提示：</strong>仅监控不下单。实盘存在基差波动、滑点、手续费、清算、资金费突变等风险，请自行承担。
+</div>
+
+<div class="container">
+  <div class="tabs">
+    <div class="tab active" data-tab="arb">资金费套利机会</div>
+    <div class="tab" data-tab="funding">全部资金费率</div>
+  </div>
+
+  <div class="controls">
+    <button onclick="refreshAll()">立即刷新</button>
+    <button class="secondary" onclick="toggleAuto()">自动刷新: <span id="autoLabel">开</span></button>
+    <label>最小资金费率绝对值 (%)：<input type="number" id="minFunding" value="0.01" step="0.005" min="0"></label>
+  </div>
+
+  <div id="arb" class="panel">
+    <div class="card">
+      <h2>现货-永续对冲吃资金费（按 | 资金费率 | 排序）</h2>
+      <div id="arbContent" class="loading">加载中...</div>
+    </div>
+  </div>
+
+  <div id="funding" class="panel" style="display:none;">
+    <div class="card">
+      <h2>全部永续合约资金费率排行</h2>
+      <div id="fundingContent" class="loading">加载中...</div>
+    </div>
+  </div>
+</div>
+
+<div class="footer">
+  数据来源：Gate.io 公开 API · 仅供学习与研究 · 不构成投资建议<br>
+  刷新间隔 2 秒 · 年化估算按每 8 小时结算 3 次计算
+</div>
+
 <script>
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xff7a4a);
-scene.fog = new THREE.FogExp2(0xff8a65, 0.0022);
-const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 900);
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
-document.body.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xffaa77, 0x3a4a3a, 0.42));
-const sun = new THREE.DirectionalLight(0xffcc88, 1.35);
-sun.position.set(140, 70, -100);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-scene.add(sun);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), new THREE.MeshStandardMaterial({ color: 0x3a4a32, roughness: 0.95 }));
-ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-const river = new THREE.Mesh(new THREE.PlaneGeometry(80, 900), new THREE.MeshStandardMaterial({ color: 0x1a5a8a, roughness: 0.15, metalness: 0.6, transparent: true, opacity: 0.85 }));
-river.rotation.x = -Math.PI / 2; river.position.set(180, 0.02, 0); scene.add(river);
-const roadMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a });
-const lineMat = new THREE.MeshBasicMaterial({ color: 0xffee00 });
-function addRoad(x, z, w, l, horizontal) {
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(w, l), roadMat);
-  road.rotation.x = -Math.PI / 2; road.position.set(x, 0.03, z); scene.add(road);
-  for (let i = -l/2 + 8; i < l/2; i += 14) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(horizontal ? 5 : 0.35, horizontal ? 0.35 : 5), lineMat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(horizontal ? x + i : x, 0.06, horizontal ? z : z + i);
-    scene.add(m);
-  }
-}
-addRoad(0, 0, 20, 800, false);
-addRoad(0, 0, 800, 20, true);
-for (let i = -320; i <= 320; i += 80) {
-  if (Math.abs(i) < 50) continue;
-  addRoad(i, 0, 9, 700, false);
-  addRoad(0, i, 700, 9, true);
-}
-function createBuilding(x, z, w, d, floors) {
-  const g = new THREE.Group();
-  const fh = 3.5;
-  const h = floors * fh;
-  const baseCol = new THREE.Color().setHSL(0.04 + Math.random()*0.1, 0.06 + Math.random()*0.08, 0.32 + Math.random()*0.18);
-  const mat = new THREE.MeshStandardMaterial({ color: baseCol, roughness: 0.5, metalness: 0.18 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  body.position.y = h/2; body.castShadow = true; g.add(body);
-  if (floors > 15) {
-    const s1 = new THREE.Mesh(new THREE.BoxGeometry(w*0.7, fh*5, d*0.7), mat.clone());
-    s1.position.y = h + fh*2.5; g.add(s1);
-  }
-  const winMat = new THREE.MeshBasicMaterial({ color: 0xffeedd, transparent: true, opacity: 0.5 });
-  const cols = Math.max(2, Math.floor(w / 2.2));
-  for (let f = 1; f < floors; f++) {
-    for (let c = 0; c < cols; c++) {
-      const wx = -w/2 + (c+0.5)*(w/cols);
-      const wf = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.4), winMat);
-      wf.position.set(wx, f*fh, d/2+0.02); g.add(wf);
-    }
-  }
-  g.position.set(x, 0, z);
-  scene.add(g);
-  return g;
-}
-for (let bx = -350; bx <= 350; bx += 70) {
-  for (let bz = -350; bz <= 350; bz += 70) {
-    if (Math.abs(bx) < 70 && Math.abs(bz) < 70) continue;
-    if (Math.abs(bx - 180) < 50) continue;
-    const nearRiver = Math.abs(bx - 180) < 120;
-    const floors = nearRiver ? 12 + Math.floor(Math.random()*22) : 6 + Math.floor(Math.random()*12);
-    createBuilding(bx + (Math.random()-0.5)*12, bz + (Math.random()-0.5)*12, 18 + Math.random()*16, 16 + Math.random()*14, floors);
-  }
-}
-const hq = new THREE.Group();
-const hqBody = new THREE.Mesh(new THREE.BoxGeometry(40, 48, 28), new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.2, metalness: 0.4 }));
-hqBody.position.y = 24; hqBody.castShadow = true; hq.add(hqBody);
-const signC = document.createElement('canvas'); signC.width = 1024; signC.height = 256;
-const sctx = signC.getContext('2d'); sctx.fillStyle = '#0d47a1'; sctx.fillRect(0,0,1024,256);
-sctx.fillStyle = '#fff'; sctx.font = 'bold 110px sans-serif'; sctx.textAlign = 'center';
-sctx.fillText('思杰公司', 512, 160);
-const sign = new THREE.Mesh(new THREE.PlaneGeometry(20, 5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(signC) }));
-sign.position.set(0, 42, 14.2); hq.add(sign);
-scene.add(hq);
-const interior = new THREE.Group();
-interior.visible = false;
-const mainFloor = new THREE.Mesh(new THREE.PlaneGeometry(36, 24), new THREE.MeshStandardMaterial({ color: 0xe8e0d0 }));
-mainFloor.rotation.x = -Math.PI/2; mainFloor.position.y = 0.1; interior.add(mainFloor);
-const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8f4ee });
-[[-18,0,0.4,5,24],[18,0,0.4,5,24],[0,-12,36,5,0.4],[0,12,36,5,0.4]].forEach(([x,z,w,h,d]) => {
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d||w), wallMat);
-  wall.position.set(x, h/2, z); interior.add(wall);
+const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
+const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
+
+let spotData = [];
+let futuresData = [];
+let autoRefresh = true;
+let timer = null;
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.style.display = 'none');
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.tab).style.display = 'block';
+  });
 });
-const officePositions = [
-  { name: '李明', x: -10, z: 4 },
-  { name: '王芳', x: 10, z: 4 },
-  { name: '张伟', x: -10, z: -4 },
-  { name: '陈静', x: 10, z: -4 }
-];
-officePositions.forEach(off => {
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 1.3), new THREE.MeshStandardMaterial({ color: 0x5d4037 }));
-  desk.position.set(off.x, 0.75, off.z + 1); interior.add(desk);
-  const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.06), new THREE.MeshStandardMaterial({ color: 0x222222 }));
-  monitor.position.set(off.x, 1.15, off.z + 0.6); interior.add(monitor);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4), new THREE.MeshBasicMaterial({ color: 0x4fc3f7 }));
-  screen.position.set(off.x, 1.15, off.z + 0.63); interior.add(screen);
-  const chair = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.55), new THREE.MeshStandardMaterial({ color: 0x424242 }));
-  chair.position.set(off.x, 0.4, off.z + 2); interior.add(chair);
-});
-interior.position.set(0, 0, 0);
-scene.add(interior);
-const otherInteriors = [];
-function createSimpleInterior(x, z) {
-  const g = new THREE.Group();
-  g.visible = false;
-  g.userData.enterPos = new THREE.Vector3(x, 0, z + 8);
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), new THREE.MeshStandardMaterial({ color: 0xd0c8b8 }));
-  fl.rotation.x = -Math.PI/2; fl.position.y = 0.1; g.add(fl);
-  g.position.set(x, 0, z);
-  scene.add(g);
-  otherInteriors.push(g);
-  return g;
-}
-createSimpleInterior(80, 80);
-createSimpleInterior(-80, 100);
-const cars = [];
-const carColors = [0xc62828, 0x1565c0, 0xf9a825, 0x2e7d32, 0xffffff, 0x212121];
-for (let i = 0; i < 12; i++) {
-  const car = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 4.2), new THREE.MeshStandardMaterial({ color: carColors[i%carColors.length], roughness: 0.2, metalness: 0.55 }));
-  body.position.y = 0.55; car.add(body);
-  car.position.set((Math.random()-0.5)*500, 0, (Math.random()-0.5)*500);
-  car.userData.occupied = false;
-  car.userData.dir = Math.random()>0.5?1:-1;
-  cars.push(car); scene.add(car);
-}
-function createChar(name, color, x, z, goal) {
-  const g = new THREE.Group(); g.position.set(x, 0, z);
-  g.userData = { name, working: false, walkPhase: 0, goal, atComputer: false };
-  const skin = new THREE.MeshStandardMaterial({ color: 0xffd8b0 });
-  const cloth = new THREE.MeshStandardMaterial({ color });
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.7, 0.28), cloth);
-  torso.position.y = 1.15; g.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), skin);
-  head.position.y = 1.72; g.add(head);
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.12), cloth);
-  armL.position.set(-0.32, 1.1, 0); g.add(armL); g.userData.armL = armL;
-  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.12), cloth);
-  armR.position.set(0.32, 1.1, 0); g.add(armR); g.userData.armR = armR;
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.16), new THREE.MeshStandardMaterial({ color: 0x212121 }));
-  legL.position.set(-0.12, 0.4, 0); g.add(legL); g.userData.legL = legL;
-  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.16), new THREE.MeshStandardMaterial({ color: 0x212121 }));
-  legR.position.set(0.12, 0.4, 0); g.add(legR); g.userData.legR = legR;
-  const lc = document.createElement('canvas'); lc.width = 256; lc.height = 64;
-  const lctx = lc.getContext('2d'); lctx.fillStyle = 'rgba(0,0,0,0.75)'; lctx.fillRect(0,0,256,64);
-  lctx.fillStyle = '#fff'; lctx.font = 'bold 24px sans-serif'; lctx.textAlign = 'center'; lctx.fillText(name, 128, 42);
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.35), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lc), transparent: true }));
-  label.position.y = 2.25; g.add(label); g.userData.label = label;
-  scene.add(g); return g;
-}
-const boss = createChar('贺思杰', 0x1565c0, 0, 20, '管理公司');
-const employees = [
-  createChar('李明', 0x43a047, -8, 12, '完成季度报告'),
-  createChar('王芳', 0xfb8c00, 8, 12, '设计营销方案'),
-  createChar('张伟', 0x8e24aa, -6, -2, '开发新功能'),
-  createChar('陈静', 0xe53935, 6, -2, '客户跟进')
-];
-const joystick = document.getElementById('joystick');
-const knob = document.getElementById('knob');
-let joyActive = false, joyVec = {x:0,y:0}, joyTouchId = null;
-let yaw = 0, pitch = 0.15, lookTouchId = null, lastLookX = 0, lastLookY = 0;
-function getJoyCenter() {
-  const r = joystick.getBoundingClientRect();
-  return { x: r.left + r.width/2, y: r.top + r.height/2 };
-}
-function updateJoy(t) {
-  const c = getJoyCenter();
-  let dx = t.clientX - c.x, dy = t.clientY - c.y;
-  const max = 42, len = Math.hypot(dx, dy);
-  if (len > max) { dx *= max/len; dy *= max/len; }
-  knob.style.transform = `translate(${dx}px,${dy}px)`;
-  joyVec.x = dx/max; joyVec.y = dy/max;
-}
-document.body.addEventListener('touchstart', e => {
-  for (const t of e.changedTouches) {
-    if (t.clientX < window.innerWidth*0.45 && t.clientY > window.innerHeight*0.35 && joyTouchId === null) {
-      joyTouchId = t.identifier; joyActive = true; updateJoy(t);
-    } else if (t.clientX > window.innerWidth*0.35 && lookTouchId === null) {
-      lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY;
-    }
-  }
-}, {passive:false});
-document.body.addEventListener('touchmove', e => {
-  e.preventDefault();
-  for (const t of e.changedTouches) {
-    if (t.identifier === joyTouchId) updateJoy(t);
-    else if (t.identifier === lookTouchId) {
-      yaw -= (t.clientX - lastLookX) * 0.006;
-      pitch += (t.clientY - lastLookY) * 0.005;
-      pitch = Math.max(-0.6, Math.min(1.0, pitch));
-      lastLookX = t.clientX; lastLookY = t.clientY;
-    }
-  }
-}, {passive:false});
-document.body.addEventListener('touchend', e => {
-  for (const t of e.changedTouches) {
-    if (t.identifier === joyTouchId) { joyTouchId = null; joyActive = false; joyVec = {x:0,y:0}; knob.style.transform = 'translate(0,0)'; }
-    if (t.identifier === lookTouchId) lookTouchId = null;
-  }
-});
-const dialogEl = document.getElementById('dialog');
-const statusEl = document.getElementById('status');
-let mode = 'walk';
-let currentCar = null;
-let nearby = null;
-let currentInterior = null;
-const AI_PROXY = 'https://sijie-company.lilijiacheng93.workers.dev/';
-async function callAI(emp, userMessage) {
-  const system = `你是${emp.userData.name}，目标：${emp.userData.goal}。简短中文回复。`;
-  const messages = [
-    { role: 'system', content: system },
-    { role: 'user', content: userMessage || '汇报' }
-  ];
+
+async function fetchData() {
   try {
-    statusEl.textContent = 'AI思考中...';
-    const res = await fetch(AI_PROXY, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, max_tokens: 60, temperature: 0.6 })
-    });
-    if (!res.ok) throw new Error('proxy error');
-    const data = await res.json();
-    const reply = data.choices?.[0]?.message?.content;
-    const provider = data.provider || '代理';
-    if (reply && reply.trim()) {
-      statusEl.textContent = `${emp.userData.name} · ${provider}`;
-      return reply.trim();
-    }
+    document.getElementById('status').textContent = '正在拉取数据...';
+    document.getElementById('status').className = 'status';
+    const [spotRes, futRes] = await Promise.all([
+      fetch(SPOT_URL),
+      fetch(FUTURES_URL)
+    ]);
+    if (!spotRes.ok || !futRes.ok) throw new Error('API error');
+    spotData = await spotRes.json();
+    futuresData = await futRes.json();
+    document.getElementById('status').textContent = '已连接 · 公开行情';
+    document.getElementById('status').className = 'status online';
+    document.getElementById('lastUpdate').textContent = '最后更新: ' + new Date().toLocaleTimeString('zh-CN');
+    renderAll();
   } catch (e) {
-    console.warn(e);
+    document.getElementById('status').textContent = '连接失败，重试中...';
+    document.getElementById('status').className = 'status';
+    console.error(e);
   }
-  return '代理暂时不可用，本地回复：好的老板，我正在处理。';
 }
-document.getElementById('interact').addEventListener('touchstart', e => {
-  e.preventDefault(); e.stopPropagation();
-  if (mode === 'interior') {
-    mode = 'walk';
-    if (currentInterior) currentInterior.visible = false;
-    interior.visible = false;
-    hq.visible = true;
-    otherInteriors.forEach(i => i.visible = false);
-    statusEl.textContent = '室外 · 上海';
-    currentInterior = null;
-    return;
-  }
-  if (mode === 'drive') {
-    mode = 'walk';
-    if (currentCar) { currentCar.userData.occupied = false; currentCar = null; }
-    boss.visible = true;
-    statusEl.textContent = '下车';
-    return;
-  }
-  for (const emp of employees) {
-    if (boss.position.distanceTo(emp.position) < 3.2) { showDialog(emp); return; }
-  }
-  if (boss.position.distanceTo(new THREE.Vector3(0, 0, 14)) < 6) {
-    mode = 'interior';
-    interior.visible = true;
-    hq.visible = false;
-    boss.position.set(0, 0, 8);
-    statusEl.textContent = '思杰公司室内';
-    currentInterior = interior;
-    return;
-  }
-  for (const oi of otherInteriors) {
-    if (boss.position.distanceTo(oi.userData.enterPos) < 5) {
-      mode = 'interior';
-      oi.visible = true;
-      boss.position.copy(oi.position).add(new THREE.Vector3(0,0,2));
-      statusEl.textContent = '其他建筑室内';
-      currentInterior = oi;
-      return;
-    }
-  }
-  for (const car of cars) {
-    if (!car.userData.occupied && boss.position.distanceTo(car.position) < 3.5) {
-      mode = 'drive';
-      currentCar = car;
-      car.userData.occupied = true;
-      boss.visible = false;
-      statusEl.textContent = '开车中';
-      return;
-    }
-  }
-});
-async function showDialog(emp) {
-  nearby = emp;
-  dialogEl.innerHTML = `<h3>${emp.userData.name}</h3>
-    <p>目标：${emp.userData.goal}</p>
-    <p id="aiReply">正在连接 AI...</p>
-    <input id="userInput" placeholder="对员工说点什么..." />
-    <button onclick="sendToAI()">发送</button>
-    <button onclick="assignTask('继续工作')">安排继续工作</button>
-    <button onclick="closeDialog()">离开</button>`;
-  dialogEl.style.display = 'block';
-  const reply = await callAI(emp, '老板好，我来汇报一下进度。');
-  document.getElementById('aiReply').textContent = reply;
+
+function getMinFunding() {
+  return parseFloat(document.getElementById('minFunding').value) || 0.01;
 }
-window.sendToAI = async function() {
-  if (!nearby) return;
-  const input = document.getElementById('userInput');
-  const msg = input.value.trim() || '有什么进展？';
-  input.value = '';
-  document.getElementById('aiReply').textContent = 'AI思考中...';
-  const reply = await callAI(nearby, msg);
-  document.getElementById('aiReply').textContent = reply;
-};
-window.assignTask = function(task) {
-  if (!nearby) return;
-  nearby.userData.working = true;
-  nearby.userData.atComputer = true;
-  statusEl.textContent = nearby.userData.name + ' 正在电脑：' + task;
-  dialogEl.innerHTML = `<h3>${nearby.userData.name}</h3><p>好的，我去电脑上做「${task}」！</p><button onclick="closeDialog()">好的</button>`;
-  setTimeout(() => { if (nearby) { nearby.userData.working = false; nearby.userData.atComputer = false; } }, 8000);
-};
-window.closeDialog = function() { dialogEl.style.display = 'none'; nearby = null; };
-const clock = new THREE.Clock();
-const speed = 6;
-const camDist = 15;
-function animate() {
-  requestAnimationFrame(animate);
-  const dt = clock.getDelta();
-  const moving = joyActive && (Math.abs(joyVec.x)>0.05 || Math.abs(joyVec.y)>0.05);
-  if (mode === 'walk') {
-    if (moving) {
-      const move = new THREE.Vector3(joyVec.x, 0, joyVec.y);
-      move.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
-      move.multiplyScalar(speed * dt);
-      boss.position.add(move);
-      if (move.length()>0.01) boss.lookAt(boss.position.clone().add(move));
-      boss.userData.walkPhase += dt * 10;
-      const swing = Math.sin(boss.userData.walkPhase) * 0.4;
-      if (boss.userData.armL) boss.userData.armL.rotation.x = swing;
-      if (boss.userData.armR) boss.userData.armR.rotation.x = -swing;
-      if (boss.userData.legL) boss.userData.legL.rotation.x = -swing * 0.8;
-      if (boss.userData.legR) boss.userData.legR.rotation.x = swing * 0.8;
-    }
-    boss.position.x = Math.max(-400, Math.min(400, boss.position.x));
-    boss.position.z = Math.max(-400, Math.min(400, boss.position.z));
-  } else if (mode === 'drive' && currentCar) {
-    if (moving) {
-      const move = new THREE.Vector3(joyVec.x, 0, joyVec.y);
-      move.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
-      move.multiplyScalar(13 * dt);
-      currentCar.position.add(move);
-      if (move.length()>0.01) currentCar.lookAt(currentCar.position.clone().add(move));
-    }
-    boss.position.copy(currentCar.position);
-  } else if (mode === 'interior') {
-    if (moving) {
-      const move = new THREE.Vector3(joyVec.x, 0, joyVec.y);
-      move.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
-      move.multiplyScalar(3.5 * dt);
-      boss.position.add(move);
-    }
-    if (currentInterior === interior) {
-      boss.position.x = Math.max(-16, Math.min(16, boss.position.x));
-      boss.position.z = Math.max(-10, Math.min(10, boss.position.z));
-    }
-  }
-  const offset = new THREE.Vector3(
-    Math.sin(yaw) * Math.cos(pitch) * camDist,
-    5.5 + Math.sin(pitch) * 8,
-    Math.cos(yaw) * Math.cos(pitch) * camDist
-  );
-  const targetPos = mode === 'drive' && currentCar ? currentCar.position : boss.position;
-  camera.position.lerp(targetPos.clone().add(offset), 0.12);
-  camera.lookAt(targetPos.clone().add(new THREE.Vector3(0, 1.8, 0)));
-  cars.forEach(c => {
-    if (!c.userData.occupied) {
-      c.position.z += 4 * c.userData.dir * dt;
-      if (Math.abs(c.position.z) > 320) c.userData.dir *= -1;
-    }
+
+function renderArb() {
+  const minF = getMinFunding() / 100;
+  const spotMap = {};
+  spotData.forEach(t => {
+    if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last);
   });
-  employees.forEach(emp => {
-    if (!emp.userData.working && Math.random()<0.0008) {
-      emp.userData.target = new THREE.Vector3((Math.random()-0.5)*80, 0, (Math.random()-0.5)*80);
+
+  const list = [];
+  futuresData.forEach(f => {
+    if (!f.contract || !f.last || f.funding_rate === undefined) return;
+    const pair = f.contract;
+    if (!spotMap[pair]) return;
+    const rate = parseFloat(f.funding_rate);
+    if (Math.abs(rate) < minF) return;
+
+    const spot = spotMap[pair];
+    const fut = parseFloat(f.last);
+    const basis = ((fut - spot) / spot) * 100;
+    const ratePct = (rate * 100).toFixed(4);
+    const apr = (rate * 100 * 3 * 365).toFixed(2);
+
+    let direction = '';
+    let dirClass = 'neutral';
+    if (rate > 0) {
+      direction = '空永续 + 多现货';
+      dirClass = 'positive';
+    } else {
+      direction = '多永续 + 空现货';
+      dirClass = 'negative';
     }
-    if (emp.userData.target && !emp.userData.working) {
-      const dir = emp.userData.target.clone().sub(emp.position);
-      if (dir.length()>1.2) {
-        dir.normalize().multiplyScalar(1.5*dt);
-        emp.position.add(dir);
-        emp.lookAt(emp.position.clone().add(dir));
-      }
-    }
-    emp.userData.label.lookAt(camera.position);
+
+    list.push({
+      pair,
+      spot: spot.toFixed(4),
+      fut: fut.toFixed(4),
+      basis: basis.toFixed(3),
+      ratePct,
+      apr,
+      direction,
+      dirClass,
+      absRate: Math.abs(rate)
+    });
   });
-  if (boss.userData.label) boss.userData.label.lookAt(camera.position);
-  renderer.render(scene, camera);
+
+  list.sort((a, b) => b.absRate - a.absRate);
+  const top = list.slice(0, 60);
+
+  if (top.length === 0) {
+    document.getElementById('arbContent').innerHTML = '<p class="neutral">当前未发现超过阈值的资金费率机会。可降低阈值。</p>';
+    return;
+  }
+
+  let html = '<table><thead><tr><th>交易对</th><th>现货</th><th>永续</th><th>基差%</th><th>资金费率%</th><th>年化估算%</th><th>推荐对冲方向</th></tr></thead><tbody>';
+  top.forEach(o => {
+    const basisCls = parseFloat(o.basis) > 0 ? 'positive' : 'negative';
+    const rateCls = parseFloat(o.ratePct) > 0 ? 'positive' : 'negative';
+    html += `<tr>
+      <td>${o.pair}</td>
+      <td>${o.spot}</td>
+      <td>${o.fut}</td>
+      <td class="${basisCls}">${o.basis}</td>
+      <td class="${rateCls}">${o.ratePct}</td>
+      <td class="${rateCls}">${o.apr}</td>
+      <td class="${o.dirClass}">${o.direction}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('arbContent').innerHTML = html;
 }
-animate();
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+
+function renderFunding() {
+  const list = futuresData
+    .filter(t => t.funding_rate && t.contract)
+    .map(t => ({
+      contract: t.contract,
+      rate: parseFloat(t.funding_rate),
+      ratePct: (parseFloat(t.funding_rate) * 100).toFixed(4),
+      apr: (parseFloat(t.funding_rate) * 100 * 3 * 365).toFixed(2),
+      last: t.last
+    }))
+    .sort((a, b) => Math.abs(b.rate) - Math.abs(a.rate))
+    .slice(0, 80);
+
+  if (list.length === 0) {
+    document.getElementById('fundingContent').innerHTML = '<p>暂无数据</p>';
+    return;
+  }
+
+  let html = '<table><thead><tr><th>合约</th><th>资金费率%</th><th>年化估算%</th><th>最新价</th></tr></thead><tbody>';
+  list.forEach(o => {
+    const cls = o.rate > 0 ? 'positive' : o.rate < 0 ? 'negative' : 'neutral';
+    html += `<tr>
+      <td>${o.contract}</td>
+      <td class="${cls}">${o.ratePct}</td>
+      <td class="${cls}">${o.apr}</td>
+      <td>${o.last || '--'}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('fundingContent').innerHTML = html;
+}
+
+function renderAll() {
+  renderArb();
+  renderFunding();
+}
+
+function refreshAll() {
+  fetchData();
+}
+
+function toggleAuto() {
+  autoRefresh = !autoRefresh;
+  document.getElementById('autoLabel').textContent = autoRefresh ? '开' : '关';
+  if (autoRefresh) startTimer();
+  else clearInterval(timer);
+}
+
+function startTimer() {
+  clearInterval(timer);
+  timer = setInterval(fetchData, 2000);
+}
+
+fetchData();
+startTimer();
+
+document.getElementById('minFunding').addEventListener('change', renderAll);
 </script>
 </body>
 </html>
