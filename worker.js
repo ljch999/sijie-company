@@ -132,10 +132,12 @@ async function runArbitrage(env) {
     if (candidates.length === 0) return { ok: true, msg: 'no opportunity' };
 
     const best = candidates[0];
-    const qty = useUsdt / best.spotPrice;
-    const qtyStr = qty.toFixed(2);
-    const futSize = best.dir === 'short_fut' ? -parseFloat(qtyStr) : parseFloat(qtyStr);
+    const coinQty = useUsdt / best.spotPrice;
+    const futSize = best.dir === 'short_fut' ? -Math.round(coinQty) : Math.round(coinQty);
     const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
+
+    // 现货市价单：buy 的 amount 是 USDT，sell 的 amount 是币数量
+    const spotAmount = spotSide === 'buy' ? useUsdt.toFixed(2) : coinQty.toFixed(2);
 
     // 设置逐仓
     await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
@@ -147,7 +149,7 @@ async function runArbitrage(env) {
     const spotBody = JSON.stringify({
       currency_pair: best.pair,
       side: spotSide,
-      amount: qtyStr,
+      amount: spotAmount,
       type: 'market',
       time_in_force: 'ioc',
       account: 'unified'
@@ -164,6 +166,8 @@ async function runArbitrage(env) {
       best,
       futOrder,
       spotOrder,
+      spotAmount,
+      futSize,
       used: useUsdt
     };
   } catch (e) {
