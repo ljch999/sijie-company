@@ -65,7 +65,7 @@ tr:hover { background: #161b22; }
 
 <div class="page" id="pageMarket">
   <div class="market-header">
-    <h2>Gate 币种行情</h2>
+    <h2>Gate 全部币种</h2>
     <span id="marketStatus" style="font-size:0.8rem;color:#8b949e;">连接中...</span>
   </div>
   <div id="staleHint" class="stale" style="display:none;">数据可能略有延迟，正在重试...</div>
@@ -97,7 +97,6 @@ let spotData = [];
 let futuresData = [];
 let allList = [];
 let lastSuccess = 0;
-let failCount = 0;
 
 function showPage(name) {
   document.getElementById('pageControl').classList.toggle('active', name === 'control');
@@ -127,19 +126,17 @@ function toggle() {
 }
 
 async function tryFetch(url) {
-  // 先试 Worker
   try {
     const proxy = WORKER + '?url=' + encodeURIComponent(url);
     const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 12000);
+    const t = setTimeout(() => controller.abort(), 15000);
     const res = await fetch(proxy, { signal: controller.signal });
     clearTimeout(t);
     if (res.ok) return await res.json();
-  } catch (e) { /* fall through */ }
+  } catch (e) {}
 
-  // 再试直连
   const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), 10000);
+  const t = setTimeout(() => controller.abort(), 12000);
   try {
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(t);
@@ -147,7 +144,7 @@ async function tryFetch(url) {
   } catch (e) {
     clearTimeout(t);
   }
-  throw new Error('all failed');
+  throw new Error('failed');
 }
 
 async function fetchData() {
@@ -168,20 +165,17 @@ async function fetchData() {
     buildList();
     render();
     lastSuccess = Date.now();
-    failCount = 0;
     staleEl.style.display = 'none';
     statusEl.textContent = '实时 · ' + allList.length + ' 个';
     statusEl.style.color = '#3fb950';
   } catch (e) {
-    failCount++;
     console.error(e);
     if (allList.length > 0) {
-      // 有旧数据，保留显示
       const age = Math.round((Date.now() - lastSuccess) / 1000);
       statusEl.textContent = '延迟 ' + age + 's';
       statusEl.style.color = '#d29922';
       staleEl.style.display = 'block';
-      staleEl.textContent = '网络不稳定，显示上次数据（' + age + '秒前），正在重试...';
+      staleEl.textContent = '网络不稳定，显示上次数据（' + age + '秒前）';
     } else {
       statusEl.textContent = '失败';
       statusEl.style.color = '#f85149';
@@ -200,14 +194,14 @@ function buildList() {
     const pair = f.contract;
     if (!spotMap[pair]) return;
     const rate = parseFloat(f.funding_rate);
-    if (isNaN(rate) || Math.abs(rate) < 0.00001) return;
+    if (isNaN(rate)) return;
     const spot = spotMap[pair];
     const fut = parseFloat(f.last);
     if (isNaN(spot) || isNaN(fut) || spot <= 0) return;
     const basis = ((fut - spot) / spot) * 100;
     const ratePct = rate * 100;
     const apr = ratePct * 3 * 365;
-    const dir = rate > 0 ? '空永续+多现货' : '多永续+空现货';
+    const dir = rate > 0 ? '空永续+多现货' : (rate < 0 ? '多永续+空现货' : '-');
     allList.push({ pair, symbol: pair.replace('_USDT',''), spot, fut, basis, ratePct, apr, dir, absRate: Math.abs(rate) });
   });
 
@@ -221,22 +215,21 @@ function render() {
   if (allList.length === 0) return;
   const q = (document.getElementById('search').value || '').toUpperCase().trim();
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
-  const show = filtered.slice(0, 150);
-  if (show.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>'; return; }
+
+  if (filtered.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>'; return; }
 
   let html = '<table><thead><tr><th>币种</th><th>费率%</th><th>年化%</th><th>基差%</th><th>方向</th></tr></thead><tbody>';
-  show.forEach(o => {
-    const cls = o.ratePct > 0 ? 'positive' : 'negative';
-    const basisCls = o.basis > 0 ? 'positive' : 'negative';
+  filtered.forEach(o => {
+    const cls = o.ratePct > 0 ? 'positive' : (o.ratePct < 0 ? 'negative' : '');
+    const basisCls = o.basis > 0 ? 'positive' : (o.basis < 0 ? 'negative' : '');
     html += `<tr><td><strong>${o.symbol}</strong></td><td class="${cls}">${o.ratePct.toFixed(4)}</td><td class="${cls}">${o.apr.toFixed(1)}</td><td class="${basisCls}">${o.basis.toFixed(2)}</td><td class="dir">${o.dir}</td></tr>`;
   });
   html += '</tbody></table>';
-  if (filtered.length > 150) html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 150，共 ${filtered.length}</p>`;
   document.getElementById('tableContainer').innerHTML = html;
 }
 
 fetchData();
-setInterval(fetchData, 6000);
+setInterval(fetchData, 8000);
 </script>
 </body>
 </html>
