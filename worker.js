@@ -2,7 +2,7 @@ const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
 const LEVERAGE = 2;
-const OPEN_BEFORE_SEC = 90;
+const OPEN_BEFORE_SEC = 180;
 const MAX_MIN_ORDER = 5;
 
 let contractInfo = {};
@@ -215,9 +215,7 @@ async function runArbitrage(env) {
       }));
 
       const levResult = await setLeverage(env, best.pair);
-      if (levResult.label) {
-        continue;
-      }
+      if (levResult.label) continue;
 
       const futBody = JSON.stringify({
         contract: best.pair,
