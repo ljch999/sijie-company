@@ -67,7 +67,7 @@ tr:hover { background: #161b22; }
       <div class="balance-box">
         <div class="label">账户总资金</div>
         <div class="amount green" id="totalBalance">--</div>
-        <div class="detail" id="balanceDetail">现货 -- | 永续 --</div>
+        <div class="detail" id="balanceDetail">统一账户</div>
       </div>
       <div class="balance-box">
         <div class="label">盈亏</div>
@@ -80,7 +80,7 @@ tr:hover { background: #161b22; }
     <div class="info-box">
       <strong>开仓优先级：</strong>利润最高的优先<br><br>
       <strong>杠杆：</strong>2 倍<br>
-      <strong>资金分配：</strong>一半现货一半永续<br>
+      <strong>币种：</strong>只做最低下单 5U 以下<br>
       <strong>开仓：</strong>结算前 90 秒<br>
       <strong>平仓：</strong>结算后自动平<br>
       <div class="warn">⚠ 盈利自动复投</div>
@@ -116,11 +116,14 @@ tr:hover { background: #161b22; }
 const WORKER = 'https://sijie-company.lilijiacheng93.workers.dev';
 const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
 const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
+const CONTRACTS_URL = 'https://api.gateio.ws/api/v4/futures/usdt/contracts';
 const COST_PCT = 0.10;
+const MAX_MIN_ORDER = 5;
 
 let trading = false;
 let spotData = [];
 let futuresData = [];
+let contractMap = {};
 let allList = [];
 let lastSuccess = 0;
 let fetching = false;
@@ -172,7 +175,7 @@ async function loadBalance() {
     const data = await res.json();
     if (data.ok) {
       document.getElementById('totalBalance').textContent = data.total;
-      document.getElementById('balanceDetail').textContent = '现货 ' + data.spot + ' | 永续 ' + data.fut;
+      document.getElementById('balanceDetail').textContent = '统一账户';
       const pnlEl = document.getElementById('pnlAmount');
       if (data.pnl !== undefined) {
         const pnl = parseFloat(data.pnl);
@@ -220,6 +223,25 @@ async function tryFetch(url) {
   throw new Error('failed');
 }
 
+async function loadContracts() {
+  if (Object.keys(contractMap).length > 0) return;
+  try {
+    const data = await tryFetch(CONTRACTS_URL);
+    data.forEach(c => {
+      contractMap[c.name] = {
+        sizeMin: c.order_size_min || 1,
+        quanto: parseFloat(c.quanto_multiplier || 1)
+      };
+    });
+  } catch (e) {}
+}
+
+function getMinOrder(pair, price) {
+  const info = contractMap[pair];
+  if (!info) return 999;
+  return info.sizeMin * info.quanto * price;
+}
+
 async function fetchData() {
   if (fetching) return;
   fetching = true;
@@ -228,6 +250,7 @@ async function fetchData() {
   try {
     statusEl.textContent = '刷新中...';
     statusEl.style.color = '#8b949e';
+    await loadContracts();
     const [spot, fut] = await Promise.all([tryFetch(SPOT_URL), tryFetch(FUTURES_URL)]);
     if (!Array.isArray(spot) || !Array.isArray(fut)) throw new Error('format');
     spotData = spot;
@@ -274,6 +297,8 @@ function buildList() {
     const spot = spotMap[pair];
     const fut = parseFloat(f.last);
     if (isNaN(spot) || isNaN(fut) || spot <= 0) return;
+    const minOrder = getMinOrder(pair, fut);
+    if (minOrder > MAX_MIN_ORDER) return;
     const ratePct = rate * 100;
     const absRate = Math.abs(ratePct);
     const profit = absRate > COST_PCT;
