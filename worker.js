@@ -24,11 +24,8 @@ export default {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
     if (url.pathname === '/debug') {
-      return new Response(JSON.stringify({
-        hasSTATE: !!env.STATE,
-        envKeys: Object.keys(env),
-        hasKV: !!env.STATE
-      }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      const test = env.STATE ? 'ok' : 'no';
+      return new Response(JSON.stringify({ hasKV: !!env.STATE, test }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/' && !url.searchParams.has('url')) {
       const html = await fetch('https://ljch999.github.io/sijie-company/');
@@ -46,7 +43,7 @@ export default {
     if (url.pathname === '/toggle') {
       const on = url.searchParams.get('on') === '1';
       await setEnabled(env, on);
-      return new Response(JSON.stringify({ ok: true, enabled: on }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ ok: true, enabled: on, hasKV: !!env.STATE }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/run') {
       const enabled = await getEnabled(env);
