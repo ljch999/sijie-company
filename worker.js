@@ -137,11 +137,14 @@ async function runArbitrage(env) {
     const futSize = best.dir === 'short_fut' ? -parseFloat(qtyStr) : parseFloat(qtyStr);
     const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
-    // 先设置逐仓模式
-    const modeResult = await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
+    // 设置逐仓
+    await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
       mode: 'ISOLATED',
       contract: best.pair
     }));
+
+    // 等待一下
+    await new Promise(r => setTimeout(r, 500));
 
     const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
     const spotBody = JSON.stringify({
@@ -150,7 +153,7 @@ async function runArbitrage(env) {
       amount: qtyStr,
       type: 'market',
       time_in_force: 'ioc',
-      account: 'cross_margin'
+      account: 'spot'
     });
 
     const [futOrder, spotOrder] = await Promise.all([
@@ -162,7 +165,6 @@ async function runArbitrage(env) {
       ok: true,
       msg: 'result',
       best,
-      modeResult,
       futOrder,
       spotOrder,
       used: useUsdt
