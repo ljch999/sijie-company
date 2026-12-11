@@ -16,7 +16,6 @@ body {
 .page { display: none; }
 .page.active { display: block; }
 
-/* Page 1: Control */
 .control-page {
   display: flex;
   flex-direction: column;
@@ -27,13 +26,13 @@ body {
   text-align: center;
 }
 .control-page h1 { font-size: 1.6rem; color: #58a6ff; margin-bottom: 8px; }
-.control-page .sub { color: #8b949e; margin-bottom: 40px; font-size: 0.9rem; }
+.control-page .sub { color: #8b949e; margin-bottom: 36px; font-size: 0.9rem; }
 .big-btn {
-  width: 160px;
-  height: 160px;
+  width: 150px;
+  height: 150px;
   border-radius: 50%;
   border: none;
-  font-size: 1.4rem;
+  font-size: 1.3rem;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.2s;
@@ -44,27 +43,27 @@ body {
   border: 4px solid #30363d;
 }
 .big-btn.on {
-  background: linear-gradient(145deg, #238636, #1a7f37);
+  background: linear-gradient(145deg, #da3633, #b62324);
   color: white;
-  border: 4px solid #3fb950;
-  box-shadow: 0 0 30px rgba(63,185,80,0.35);
+  border: 4px solid #f85149;
+  box-shadow: 0 0 30px rgba(248,81,73,0.4);
 }
-.status-text { margin-top: 24px; font-size: 0.95rem; color: #8b949e; }
-.status-text.running { color: #3fb950; }
+.status-text { margin-top: 20px; font-size: 0.95rem; color: #8b949e; }
+.status-text.running { color: #f85149; font-weight: 600; }
 .info-box {
-  margin-top: 40px;
+  margin-top: 32px;
   background: #161b22;
   border: 1px solid #30363d;
   border-radius: 12px;
   padding: 16px;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   line-height: 1.6;
-  max-width: 320px;
+  max-width: 340px;
   text-align: left;
 }
 .info-box strong { color: #58a6ff; }
+.warn { color: #d29922; margin-top: 8px; font-size: 0.8rem; }
 
-/* Page 2: Market */
 .market-header {
   padding: 16px;
   display: flex;
@@ -108,7 +107,6 @@ tr:hover { background: #161b22; }
 .dir { font-size: 0.7rem; color: #8b949e; }
 .empty { text-align: center; color: #8b949e; padding: 40px 16px; }
 
-/* Bottom Nav */
 .nav {
   position: fixed;
   bottom: 0;
@@ -139,27 +137,26 @@ tr:hover { background: #161b22; }
 </head>
 <body>
 
-<!-- Page 1: Control -->
 <div class="page active" id="pageControl">
   <div class="control-page">
     <h1>贺思杰 · Gate</h1>
     <div class="sub">现货 + 永续对冲套利</div>
     <button class="big-btn off" id="mainBtn" onclick="toggle()">开启</button>
-    <div class="status-text" id="statusText">未开启</div>
+    <div class="status-text" id="statusText">关闭（仅监控）</div>
     <div class="info-box">
-      <strong>策略：</strong>吃资金费，保持市场中性<br>
+      <strong>当前状态：</strong><span id="modeText">仅监控行情，不下单</span><br><br>
+      <strong>开启后：</strong>使用真实资金自动对冲套利<br>
       费率 &gt; 0 → 空永续 + 多现货<br>
       费率 &lt; 0 → 多永续 + 空现货<br>
-      <span style="color:#6e7681;">仅监控公开行情，不下单</span>
+      <div class="warn">⚠ 真实下单有风险，需要配置 API Key</div>
     </div>
   </div>
 </div>
 
-<!-- Page 2: Market -->
 <div class="page" id="pageMarket">
   <div class="market-header">
     <h2>Gate 币种行情</h2>
-    <span id="marketStatus" style="font-size:0.8rem;color:#8b949e;">未开启</span>
+    <span id="marketStatus" style="font-size:0.8rem;color:#3fb950;">实时分析中</span>
   </div>
   <div class="stats">
     <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
@@ -170,11 +167,10 @@ tr:hover { background: #161b22; }
     <input type="text" id="search" placeholder="搜索币种（BTC、ETH..." oninput="render()">
   </div>
   <div class="list-wrap">
-    <div id="tableContainer" class="empty">请先在「控制」页开启监控</div>
+    <div id="tableContainer" class="empty">正在加载...</div>
   </div>
 </div>
 
-<!-- Bottom Navigation -->
 <nav class="nav">
   <button class="nav-btn active" onclick="showPage('control')" id="navControl">
     <span class="icon">⚙</span>
@@ -190,7 +186,7 @@ tr:hover { background: #161b22; }
 const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
 const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
 
-let running = false;
+let trading = false;
 let timer = null;
 let spotData = [];
 let futuresData = [];
@@ -204,52 +200,46 @@ function showPage(name) {
 }
 
 function toggle() {
-  running = !running;
+  trading = !trading;
   const btn = document.getElementById('mainBtn');
   const status = document.getElementById('statusText');
-  const marketStatus = document.getElementById('marketStatus');
+  const mode = document.getElementById('modeText');
 
-  if (running) {
+  if (trading) {
     btn.textContent = '关闭';
     btn.className = 'big-btn on';
-    status.textContent = '运行中';
+    status.textContent = '真实套利已开启';
     status.className = 'status-text running';
-    marketStatus.textContent = '运行中';
-    marketStatus.style.color = '#3fb950';
-    document.getElementById('tableContainer').innerHTML = '正在加载...';
-    document.getElementById('tableContainer').className = '';
-    fetchData();
-    timer = setInterval(fetchData, 5000);
+    mode.textContent = '真实资金对冲模式（需要 API Key）';
+    // 真实下单逻辑待接入：需要用户提供 Gate API Key + Secret
+    alert('真实套利已标记开启。\n\n实际下单需要你的 Gate API Key 和 Secret。\n请告诉我如何配置密钥（建议用环境变量，不要直接写在代码里）。');
   } else {
     btn.textContent = '开启';
     btn.className = 'big-btn off';
-    status.textContent = '已停止';
+    status.textContent = '关闭（仅监控）';
     status.className = 'status-text';
-    marketStatus.textContent = '已停止';
-    marketStatus.style.color = '#8b949e';
-    clearInterval(timer);
+    mode.textContent = '仅监控行情，不下单';
   }
 }
 
 async function fetchData() {
-  if (!running) return;
   try {
     const [spotRes, futRes] = await Promise.all([
       fetch(SPOT_URL),
       fetch(FUTURES_URL)
     ]);
-    if (!spotRes.ok || !futRes.ok) throw new Error('API ' + (spotRes.status || futRes.status));
+    if (!spotRes.ok || !futRes.ok) throw new Error('API error');
     spotData = await spotRes.json();
     futuresData = await futRes.json();
-    if (!Array.isArray(spotData) || !Array.isArray(futuresData)) throw new Error('数据格式错误');
+    if (!Array.isArray(spotData) || !Array.isArray(futuresData)) throw new Error('format');
     buildList();
     render();
-    document.getElementById('marketStatus').textContent = '已加载 ' + allList.length + ' 个';
+    document.getElementById('marketStatus').textContent = '实时 · ' + allList.length + ' 个';
+    document.getElementById('marketStatus').style.color = '#3fb950';
   } catch (e) {
     console.error(e);
-    document.getElementById('marketStatus').textContent = '失败';
+    document.getElementById('marketStatus').textContent = '加载失败';
     document.getElementById('marketStatus').style.color = '#f85149';
-    document.getElementById('tableContainer').innerHTML = '<p class="empty">加载失败：' + e.message + '</p>';
   }
 }
 
@@ -290,13 +280,13 @@ function buildList() {
 }
 
 function render() {
-  if (!running || allList.length === 0) return;
+  if (allList.length === 0) return;
   const q = (document.getElementById('search').value || '').toUpperCase().trim();
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
   const show = filtered.slice(0, 150);
 
   if (show.length === 0) {
-    document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配结果</p>';
+    document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>';
     return;
   }
 
@@ -314,10 +304,14 @@ function render() {
   });
   html += '</tbody></table>';
   if (filtered.length > 150) {
-    html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 150，共 ${filtered.length} 条</p>`;
+    html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 150，共 ${filtered.length}</p>`;
   }
   document.getElementById('tableContainer').innerHTML = html;
 }
+
+// 行情始终实时拉取
+fetchData();
+setInterval(fetchData, 4000);
 </script>
 </body>
 </html>
