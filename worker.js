@@ -2,7 +2,7 @@ const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
 const LEVERAGE = 2;
-const OPEN_BEFORE_SEC = 999999;
+const OPEN_BEFORE_SEC = 90;
 const MAX_MIN_ORDER = 5;
 
 let contractInfo = {};
@@ -147,18 +147,22 @@ async function runArbitrage(env) {
   const secsToSettle = getSecondsToSettle();
   const positions = await getPositions(env);
 
+  if (secsToSettle > OPEN_BEFORE_SEC && Object.keys(positions).length === 0) {
+    return { ok: true, msg: 'waiting', secsToSettle };
+  }
+
   if (Object.keys(positions).length > 0) {
-    return { ok: true, msg: 'already opened', secsToSettle, positions: Object.keys(positions) };
+    return { ok: true, msg: 'already opened', positions: Object.keys(positions) };
   }
 
   try {
     await loadContractInfo();
 
     const balance = await getBalance(env);
-    if (!balance.ok) return { ok: false, msg: 'balance error', detail: balance };
+    if (!balance.ok) return { ok: false, msg: 'balance error' };
 
     const totalUsdt = parseFloat(balance.total);
-    if (totalUsdt < 1) return { ok: false, msg: 'insufficient balance', total: totalUsdt };
+    if (totalUsdt < 1) return { ok: false, msg: 'insufficient balance' };
 
     const useUsdt = totalUsdt / 2;
 
@@ -188,14 +192,17 @@ async function runArbitrage(env) {
     });
     candidates.sort((a, b) => b.leveragedPct - a.leveragedPct);
 
-    if (candidates.length === 0) return { ok: true, msg: 'no opportunity', secsToSettle };
+    if (candidates.length === 0) return { ok: true, msg: 'no opportunity' };
 
     const errors = [];
-    for (const best of candidates.slice(0, 5)) {
-      if (useUsdt < best.minOrder) {
-        errors.push({ pair: best.pair, reason: 'min order too high', minOrder: best.minOrder });
-        continue;
-      }
+    for (const best of candidates.slice(0, 3)) {
+      if (useUsdt < best.minOrder) continue;
+
+      // 设置逐仓模式
+      await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
+        mode: 'ISOLATED',
+        contract: best.pair
+      }));
 
       const qty = useUsdt / best.spotPrice;
       const qtyStr = qty.toFixed(2);
@@ -218,7 +225,7 @@ async function runArbitrage(env) {
       errors.push({ pair: best.pair, futOrder, spotOrder });
     }
 
-    return { ok: true, msg: 'tried but failed', errors, candidates: candidates.length };
+    return { ok: true, msg: 'tried but failed', errors };
   } catch (e) {
     return { ok: false, error: e.message };
   }
