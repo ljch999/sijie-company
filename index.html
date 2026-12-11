@@ -246,17 +246,17 @@ let nearby = null;
 let currentInterior = null;
 const AI_PROXY = 'https://sijie-company.lilijiacheng93.workers.dev/';
 async function callAI(emp, userMessage) {
-  const system = `你是${emp.userData.name}，思杰公司的员工。你的工作目标是：${emp.userData.goal}。你在上海的公司上班。用自然中文回复老板，简短一点。`;
+  const system = `你是${emp.userData.name}，目标：${emp.userData.goal}。简短中文回复。`;
   const messages = [
     { role: 'system', content: system },
-    { role: 'user', content: userMessage || '老板你好，有什么事吗？' }
+    { role: 'user', content: userMessage || '汇报' }
   ];
   try {
     statusEl.textContent = 'AI思考中...';
     const res = await fetch(AI_PROXY, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, max_tokens: 150, temperature: 0.7 })
+      body: JSON.stringify({ messages, max_tokens: 60, temperature: 0.6 })
     });
     if (!res.ok) throw new Error('proxy error');
     const data = await res.json();
