@@ -1,19 +1,35 @@
 const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
+const COST_PCT = 0.10;
+const LEVERAGE = 2;
+const MAX_MIN_ORDER = 5;
+
+let contractInfo = {};
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runArbitrage(env));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
-    if (url.pathname === '/sell') {
-      const result = await sellTLM(env);
+    if (url.pathname === '/balance') {
+      const b = await getBalance(env);
+      return new Response(JSON.stringify(b), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    }
+    if (url.pathname === '/run') {
+      const result = await runArbitrage(env);
       return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
-    if (url.pathname === '/balance') {
-      const result = await getBalance(env);
-      return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    if (url.searchParams.get('url')) {
+      try {
+        const res = await fetch(url.searchParams.get('url'));
+        return new Response(await res.text(), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      } catch (e) {
+        return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      }
     }
     return new Response('ok');
   }
@@ -30,20 +46,21 @@ async function hmacSha512Hex(secret, text) {
   return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function gateRequest(env, method, path, bodyStr) {
+async function gateRequest(env, method, path, bodyStr, query) {
   const ts = (Date.now() / 1000).toString();
   const bodyHash = await sha512Hex(bodyStr || '');
   const fullPath = PREFIX + path;
-  const signStr = method + '\n' + fullPath + '\n' + '' + '\n' + bodyHash + '\n' + ts;
+  const q = query || '';
+  const signStr = method + '\n' + fullPath + '\n' + q + '\n' + bodyHash + '\n' + ts;
   const sign = await hmacSha512Hex(env.GATE_API_SECRET, signStr);
-  const url = GATE_HOST + fullPath;
+  const url = GATE_HOST + fullPath + (q ? '?' + q : '');
   const res = await fetch(url, {
     method,
     headers: { 'KEY': env.GATE_API_KEY, 'Timestamp': ts, 'SIGN': sign, 'Content-Type': 'application/json' },
     body: bodyStr || undefined
   });
   const text = await res.text();
-  try { return JSON.parse(text); } catch { return { raw: text.substring(0, 200) }; }
+  try { return JSON.parse(text); } catch { return { raw: text.substring(0, 200), status: res.status }; }
 }
 
 async function getBalance(env) {
@@ -55,23 +72,109 @@ async function getBalance(env) {
       if (avail > 0) balances[coin] = avail;
     }
   }
-  return { balances, total: unified.unified_account_total };
+  return { balances, usdt: balances.USDT || 0 };
 }
 
-async function sellTLM(env) {
-  const bal = await getBalance(env);
-  const tlm = bal.balances.TLM || 0;
-  if (tlm < 1) return { ok: false, msg: 'no TLM', tlm };
-
-  const spotBody = JSON.stringify({
-    currency_pair: 'TLM_USDT',
-    side: 'sell',
-    amount: tlm.toFixed(2),
-    type: 'market',
-    time_in_force: 'ioc',
-    account: 'unified'
+async function loadContractInfo() {
+  if (Object.keys(contractInfo).length > 0) return;
+  const res = await fetch(GATE_HOST + PREFIX + '/futures/usdt/contracts');
+  const data = await res.json();
+  data.forEach(c => {
+    contractInfo[c.name] = {
+      sizeMin: c.order_size_min || 1,
+      quanto: parseFloat(c.quanto_multiplier || 1)
+    };
   });
+}
 
-  const order = await gateRequest(env, 'POST', '/spot/orders', spotBody);
-  return { ok: true, tlm, order };
+function getMinOrderValue(pair, price) {
+  const info = contractInfo[pair];
+  if (!info) return 999;
+  return info.sizeMin * info.quanto * price;
+}
+
+async function runArbitrage(env) {
+  if (!env.GATE_API_KEY || !env.GATE_API_SECRET) return { ok: false, msg: 'no key' };
+
+  try {
+    await loadContractInfo();
+
+    const bal = await getBalance(env);
+    const totalUsdt = bal.usdt;
+    if (totalUsdt < 6) return { ok: false, msg: 'insufficient balance', total: totalUsdt };
+
+    const useUsdt = 5;
+
+    const [spotRes, futRes] = await Promise.all([
+      fetch(GATE_HOST + PREFIX + '/spot/tickers'),
+      fetch(GATE_HOST + PREFIX + '/futures/usdt/tickers')
+    ]);
+    const spot = await spotRes.json();
+    const fut = await futRes.json();
+    const spotMap = {};
+    spot.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
+
+    let candidates = [];
+    fut.forEach(f => {
+      if (!f.contract || !f.last || f.funding_rate == null) return;
+      const pair = f.contract;
+      if (!spotMap[pair]) return;
+      const price = parseFloat(f.last);
+      const minOrder = getMinOrderValue(pair, price);
+      if (minOrder > MAX_MIN_ORDER) return;
+      const rate = parseFloat(f.funding_rate);
+      if (rate <= 0) return;
+      const ratePct = rate * 100;
+      if (ratePct <= COST_PCT) return;
+      const netPct = ratePct - COST_PCT;
+      candidates.push({ pair, spotPrice: spotMap[pair], ratePct, netPct, minOrder });
+    });
+    candidates.sort((a, b) => b.netPct - a.netPct);
+
+    if (candidates.length === 0) return { ok: true, msg: 'no positive funding opportunity' };
+
+    const best = candidates[0];
+    const coinQty = useUsdt / best.spotPrice;
+    const futSize = -Math.round(coinQty);
+
+    // 设置逐仓
+    await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
+      mode: 'ISOLATED',
+      contract: best.pair
+    }));
+
+    // 永续下单加 pos_margin_mode
+    const futBody = JSON.stringify({
+      contract: best.pair,
+      size: futSize,
+      price: '0',
+      tif: 'ioc',
+      pos_margin_mode: 'isolated'
+    });
+    const spotBody = JSON.stringify({
+      currency_pair: best.pair,
+      side: 'buy',
+      amount: useUsdt.toFixed(2),
+      type: 'market',
+      time_in_force: 'ioc',
+      account: 'unified'
+    });
+
+    const [futOrder, spotOrder] = await Promise.all([
+      gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
+      gateRequest(env, 'POST', '/spot/orders', spotBody)
+    ]);
+
+    return {
+      ok: true,
+      msg: 'result',
+      best,
+      futOrder,
+      spotOrder,
+      futSize,
+      used: useUsdt
+    };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
 }
