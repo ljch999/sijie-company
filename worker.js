@@ -1,7 +1,6 @@
 const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
-const POSITION_USDT = 100;
 const LEVERAGE = 2;
 const OPEN_BEFORE_SEC = 90;
 
@@ -33,7 +32,7 @@ export default {
     if (url.pathname === '/balance') {
       const balance = await getBalance(env);
       if (balance.ok && startBalance) {
-        balance.pnl = (parseFloat(balance.total) - startBalance).toFixed(2);
+        balance.pnl = (parseFloat(balance.total) - startBalance).toFixed(1);
       }
       return new Response(JSON.stringify(balance), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
@@ -104,7 +103,8 @@ async function getBalance(env) {
       if (u) spotUsdt = parseFloat(u.available) + parseFloat(u.locked || 0);
     }
     const futUsdt = fut.total ? parseFloat(fut.total) : 0;
-    return { ok: true, total: (spotUsdt + futUsdt).toFixed(2), spot: spotUsdt.toFixed(2), fut: futUsdt.toFixed(2) };
+    const total = spotUsdt + futUsdt;
+    return { ok: true, total: total.toFixed(1), spot: spotUsdt.toFixed(1), fut: futUsdt.toFixed(1) };
   } catch (e) {
     return { ok: false, error: e.message };
   }
@@ -144,6 +144,15 @@ async function runArbitrage(env) {
   }
 
   try {
+    const balance = await getBalance(env);
+    if (!balance.ok) return { ok: false, msg: 'balance error' };
+
+    const totalUsdt = parseFloat(balance.total);
+    if (totalUsdt < 10) return { ok: false, msg: 'insufficient balance' };
+
+    // 一半现货一半永续，复利用总资金
+    const halfUsdt = totalUsdt / 2;
+
     const [spotRes, futRes] = await Promise.all([
       fetch(GATE_HOST + PREFIX + '/spot/tickers'),
       fetch(GATE_HOST + PREFIX + '/futures/usdt/tickers')
@@ -171,8 +180,10 @@ async function runArbitrage(env) {
 
     await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
-    const notional = POSITION_USDT * LEVERAGE;
-    const qty = (notional / best.spotPrice).toFixed(2);
+    // 永续用一半资金 * 杠杆，现货用一半
+    const futNotional = halfUsdt * LEVERAGE;
+    const spotNotional = halfUsdt;
+    const qty = (spotNotional / best.spotPrice).toFixed(2);
     const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
     const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
@@ -185,7 +196,7 @@ async function runArbitrage(env) {
     ]);
 
     openedPositions[best.pair] = { futSize, spotSide, qty };
-    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle };
+    return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: halfUsdt.toFixed(1) };
   } catch (e) {
     return { ok: false, error: e.message };
   }

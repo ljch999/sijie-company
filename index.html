@@ -72,7 +72,7 @@ tr:hover { background: #161b22; }
       <div class="balance-box">
         <div class="label">盈亏</div>
         <div class="amount" id="pnlAmount">--</div>
-        <div class="detail">开启后累计</div>
+        <div class="detail">复利累计</div>
       </div>
     </div>
     <button class="big-btn off" id="mainBtn" onclick="toggle()">开启</button>
@@ -80,9 +80,10 @@ tr:hover { background: #161b22; }
     <div class="info-box">
       <strong>开仓优先级：</strong>利润最高的优先<br><br>
       <strong>杠杆：</strong>2 倍<br>
+      <strong>资金分配：</strong>一半现货一半永续<br>
       <strong>开仓：</strong>结算前 90 秒<br>
       <strong>平仓：</strong>结算后自动平<br>
-      <div class="warn">⚠ 关闭后后台停止下单</div>
+      <div class="warn">⚠ 盈利自动复投</div>
     </div>
   </div>
 </div>
@@ -295,8 +296,8 @@ function render() {
   filtered.forEach(o => {
     const cls = o.ratePct > 0 ? 'positive' : (o.ratePct < 0 ? 'negative' : '');
     const profitCls = o.profit ? 'profit' : 'no-profit';
-    const profitText = o.profit ? '+' + o.netPct.toFixed(3) + '%' : '无';
-    html += `<tr><td><strong>${o.symbol}</strong></td><td class="${timeCls}">${o.changeText}</td><td class="${cls}">${o.ratePct.toFixed(4)}%</td><td class="${profitCls}">${profitText}</td></tr>`;
+    const profitText = o.profit ? '+' + o.netPct.toFixed(1) + '%' : '无';
+    html += `<tr><td><strong>${o.symbol}</strong></td><td class="${timeCls}">${o.changeText}</td><td class="${cls}">${o.ratePct.toFixed(2)}%</td><td class="${profitCls}">${profitText}</td></tr>`;
   });
   html += '</tbody></table>';
   document.getElementById('tableContainer').innerHTML = html;
