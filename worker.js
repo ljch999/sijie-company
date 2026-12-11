@@ -148,6 +148,23 @@ async function closePositions(env) {
   return results;
 }
 
+async function rollback(env, pair, futOrder, spotOrder, coinQty, futSize) {
+  const results = [];
+  if (futOrder && futOrder.id) {
+    const close = await gateRequest(env, 'POST', '/futures/usdt/orders', JSON.stringify({
+      contract: pair, size: -futSize, price: '0', tif: 'ioc', reduce_only: true, pos_margin_mode: 'isolated'
+    }));
+    results.push({ type: 'fut_close', close });
+  }
+  if (spotOrder && spotOrder.id) {
+    const close = await gateRequest(env, 'POST', '/spot/orders', JSON.stringify({
+      currency_pair: pair, side: 'sell', amount: coinQty, type: 'market', time_in_force: 'ioc', account: 'unified'
+    }));
+    results.push({ type: 'spot_close', close });
+  }
+  return results;
+}
+
 async function runArbitrage(env) {
   if (!env.GATE_API_KEY || !env.GATE_API_SECRET) return { ok: false, msg: 'no key' };
   const secsToSettle = getSecondsToSettle();
@@ -238,10 +255,18 @@ async function runArbitrage(env) {
         gateRequest(env, 'POST', '/spot/orders', spotBody)
       ]);
 
-      if (futOrder.id && spotOrder.id) {
+      const futOk = futOrder && futOrder.id && (futOrder.status === 'finished' || futOrder.status === 'closed');
+      const spotOk = spotOrder && spotOrder.id && (spotOrder.status === 'closed' || spotOrder.status === 'finished');
+
+      if (futOk && spotOk) {
         positions[best.pair] = { futSize, coinQty: coinQty.toFixed(2), used: useUsdt };
         await savePositions(env, positions);
         return { ok: true, msg: 'opened', best, futOrder, spotOrder, used: useUsdt.toFixed(1), leverage: LEVERAGE };
+      }
+
+      if (futOk || spotOk) {
+        const rollbackResult = await rollback(env, best.pair, futOrder, spotOrder, coinQty.toFixed(2), futSize);
+        return { ok: false, msg: 'partial, rolled back', best, futOrder, spotOrder, rollback: rollbackResult };
       }
     }
 
