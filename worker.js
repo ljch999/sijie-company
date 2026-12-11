@@ -8,6 +8,10 @@ const MAX_MIN_ORDER = 5;
 let contractInfo = {};
 let memPositions = {};
 
+function round1(n) {
+  return Math.floor(n * 10) / 10;
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runArbitrage(env));
@@ -190,9 +194,8 @@ async function runArbitrage(env) {
     const totalUsdt = bal.usdt;
     if (totalUsdt < 6) return { ok: false, msg: 'insufficient balance', total: totalUsdt };
 
-    // 正确分配：现货用 2/3，永续保证金用 1/3（2倍杠杆下名义价值相等）
-    const spotUsdt = (totalUsdt * 2 / 3);
-    const futMargin = totalUsdt / 3;
+    const spotUsdt = round1(totalUsdt * 2 / 3);
+    const futMargin = round1(totalUsdt / 3);
     const notional = spotUsdt;
 
     const [spotRes, futRes] = await Promise.all([
@@ -251,7 +254,7 @@ async function runArbitrage(env) {
       const spotBody = JSON.stringify({
         currency_pair: best.pair,
         side: 'buy',
-        amount: spotUsdt.toFixed(2),
+        amount: spotUsdt.toFixed(1),
         type: 'market',
         time_in_force: 'ioc',
         account: 'unified'
@@ -268,7 +271,7 @@ async function runArbitrage(env) {
       if (futOk && spotOk) {
         positions[best.pair] = { futSize, coinQty: coinQty.toFixed(2), used: spotUsdt };
         await savePositions(env, positions);
-        return { ok: true, msg: 'opened', best, spotUsdt: spotUsdt.toFixed(1), futMargin: futMargin.toFixed(1), notional: notional.toFixed(1), leverage: LEVERAGE };
+        return { ok: true, msg: 'opened', best, spotUsdt, futMargin, notional, leverage: LEVERAGE };
       }
 
       if (futOk || spotOk) {
