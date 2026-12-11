@@ -7,97 +7,121 @@
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body { overflow: hidden; background: #111; font-family: system-ui, sans-serif; touch-action: none; }
-#info { position: absolute; top: 8px; left: 8px; color: white; background: rgba(0,0,0,0.65); padding: 8px 12px; border-radius: 8px; font-size: 13px; z-index: 10; pointer-events: none; }
-#status { position: absolute; top: 8px; right: 8px; color: white; background: rgba(0,0,0,0.65); padding: 8px 12px; border-radius: 8px; font-size: 12px; max-width: 160px; z-index: 10; }
-#controls { position: absolute; bottom: 30px; left: 20px; z-index: 15; }
-.btn { width: 58px; height: 58px; background: rgba(255,255,255,0.22); border: 2px solid rgba(255,255,255,0.45); border-radius: 12px; color: white; font-size: 22px; font-weight: bold; display: flex; align-items: center; justify-content: center; user-select: none; }
-.btn:active { background: rgba(255,255,255,0.4); }
-#dpad { display: grid; grid-template-columns: 58px 58px 58px; gap: 5px; }
-#interact { position: absolute; bottom: 40px; right: 30px; width: 68px; height: 68px; background: #1976d2; border-radius: 50%; color: white; font-size: 15px; font-weight: bold; border: 3px solid white; z-index: 15; display: flex; align-items: center; justify-content: center; }
+#info { position: absolute; top: 8px; left: 8px; color: white; background: rgba(0,0,0,0.6); padding: 6px 10px; border-radius: 8px; font-size: 12px; z-index: 10; pointer-events: none; }
+#status { position: absolute; top: 8px; right: 8px; color: white; background: rgba(0,0,0,0.6); padding: 6px 10px; border-radius: 8px; font-size: 11px; max-width: 140px; z-index: 10; }
+#joystick { position: absolute; bottom: 40px; left: 40px; width: 120px; height: 120px; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; z-index: 15; touch-action: none; }
+#knob { position: absolute; width: 50px; height: 50px; background: rgba(255,255,255,0.45); border-radius: 50%; top: 35px; left: 35px; pointer-events: none; }
+#interact { position: absolute; bottom: 50px; right: 40px; width: 64px; height: 64px; background: #1976d2; border-radius: 50%; color: white; font-size: 14px; font-weight: bold; border: 3px solid white; z-index: 15; display: flex; align-items: center; justify-content: center; }
 #interact:active { background: #1565c0; }
-#dialog { position: absolute; bottom: 130px; left: 50%; transform: translateX(-50%); width: 85%; background: rgba(0,0,0,0.9); color: white; padding: 14px; border-radius: 12px; display: none; z-index: 20; }
-#dialog h3 { margin-bottom: 8px; color: #4fc3f7; font-size: 16px; }
-#dialog p { margin-bottom: 10px; font-size: 14px; line-height: 1.4; }
-#dialog button { background: #1976d2; color: white; border: none; padding: 8px 14px; margin: 4px 4px 0 0; border-radius: 6px; font-size: 14px; }
-#look-hint { position: absolute; top: 50%; right: 20px; transform: translateY(-50%); color: rgba(255,255,255,0.5); font-size: 12px; pointer-events: none; z-index: 5; writing-mode: vertical-rl; }
+#dialog { position: absolute; bottom: 140px; left: 50%; transform: translateX(-50%); width: 85%; background: rgba(0,0,0,0.9); color: white; padding: 12px; border-radius: 12px; display: none; z-index: 20; }
+#dialog h3 { margin-bottom: 6px; color: #4fc3f7; font-size: 15px; }
+#dialog p { margin-bottom: 8px; font-size: 13px; line-height: 1.4; }
+#dialog button { background: #1976d2; color: white; border: none; padding: 7px 12px; margin: 3px 3px 0 0; border-radius: 6px; font-size: 13px; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-<div id="info"><strong>思杰公司</strong><br>贺思杰 · 滑动转视角</div>
+<div id="info"><strong>思杰公司</strong> · 高清版</div>
 <div id="status">正常运营</div>
-<div id="look-hint">滑动转视角 →</div>
-<div id="controls"><div id="dpad"><div></div><div class="btn" id="btn-w">↑</div><div></div><div class="btn" id="btn-a">←</div><div></div><div class="btn" id="btn-d">→</div><div></div><div class="btn" id="btn-s">↓</div><div></div></div></div>
+<div id="joystick"><div id="knob"></div></div>
 <div id="interact">互动</div>
 <div id="dialog"></div>
 <script>
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 18, 50);
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 100);
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+scene.fog = new THREE.Fog(0x87ceeb, 20, 55);
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
-scene.add(new THREE.AmbientLight(0xffffff, 0.65));
-const sun = new THREE.DirectionalLight(0xffffff, 0.75);
-sun.position.set(8, 15, 8);
+scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+sun.position.set(10, 18, 8);
 sun.castShadow = true;
+sun.shadow.mapSize.width = 1024;
+sun.shadow.mapSize.height = 1024;
 scene.add(sun);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 28), new THREE.MeshStandardMaterial({ color: 0xcccccc }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 28), new THREE.MeshStandardMaterial({ color: 0xd0d0d0, roughness: 0.8 }));
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
-function addWall(x, y, z, w, h, d, color = 0xeeeeee) {
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color }));
+function addWall(x, y, z, w, h, d, color = 0xf0f0f0) {
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
   wall.position.set(x, y, z); wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
 }
-addWall(0, 2, -13, 28, 4, 0.3);
-addWall(-13.8, 2, 0, 0.3, 4, 26);
-addWall(13.8, 2, 0, 0.3, 4, 26);
-addWall(0, 2, 13, 28, 4, 0.3);
-addWall(-4.5, 1.5, 0, 0.2, 3, 10, 0xdddddd);
-addWall(4.5, 1.5, -3, 7, 3, 0.2, 0xdddddd);
+addWall(0, 2, -13, 28, 4, 0.25);
+addWall(-13.85, 2, 0, 0.25, 4, 26);
+addWall(13.85, 2, 0, 0.25, 4, 26);
+addWall(0, 2, 13, 28, 4, 0.25);
+addWall(-4.5, 1.5, 0, 0.15, 3, 10, 0xe0e0e0);
+addWall(4.5, 1.5, -3, 7, 3, 0.15, 0xe0e0e0);
 function addDesk(x, z) {
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.9), new THREE.MeshStandardMaterial({ color: 0x8d6e63 }));
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.07, 0.9), new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.5 }));
   desk.position.set(x, 0.75, z); desk.castShadow = true; scene.add(desk);
-  const mon = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.04), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x0066ff, emissiveIntensity: 0.4 }));
-  mon.position.set(x, 1.05, z - 0.15); scene.add(mon);
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.04), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x0088ff, emissiveIntensity: 0.5 }));
+  mon.position.set(x, 1.08, z - 0.15); scene.add(mon);
 }
 addDesk(-7, -5); addDesk(-7, 2); addDesk(7, -5); addDesk(1, 5); addDesk(-1, 5);
-const signC = document.createElement('canvas'); signC.width = 512; signC.height = 128;
-const sctx = signC.getContext('2d'); sctx.fillStyle = '#1976d2'; sctx.fillRect(0, 0, 512, 128);
-sctx.fillStyle = 'white'; sctx.font = 'bold 52px sans-serif'; sctx.textAlign = 'center'; sctx.fillText('思杰公司', 256, 78);
-const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(signC) }));
-sign.position.set(0, 3.4, -12.8); scene.add(sign);
+const signC = document.createElement('canvas'); signC.width = 1024; signC.height = 256;
+const sctx = signC.getContext('2d'); sctx.fillStyle = '#1565c0'; sctx.fillRect(0, 0, 1024, 256);
+sctx.fillStyle = 'white'; sctx.font = 'bold 100px sans-serif'; sctx.textAlign = 'center'; sctx.fillText('思杰公司', 512, 160);
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(signC) }));
+sign.position.set(0, 3.5, -12.85); scene.add(sign);
 function createCharacter(name, color, x, z) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.userData = { name, task: null, working: false };
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.1, 0.35), new THREE.MeshStandardMaterial({ color }));
-  body.position.y = 1.05; body.castShadow = true; g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 16), new THREE.MeshStandardMaterial({ color: 0xffdbac }));
-  head.position.y = 1.8; head.castShadow = true; g.add(head);
-  const lc = document.createElement('canvas'); lc.width = 256; lc.height = 64;
-  const lctx = lc.getContext('2d'); lctx.fillStyle = 'rgba(0,0,0,0.7)'; lctx.fillRect(0, 0, 256, 64);
-  lctx.fillStyle = 'white'; lctx.font = 'bold 26px sans-serif'; lctx.textAlign = 'center'; lctx.fillText(name, 128, 42);
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.32), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lc), transparent: true }));
-  label.position.y = 2.35; g.add(label); g.userData.label = label; scene.add(g); return g;
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.userData = { name, working: false };
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.05, 0.32), new THREE.MeshStandardMaterial({ color, roughness: 0.4 }));
+  body.position.y = 1.0; body.castShadow = true; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 20, 20), new THREE.MeshStandardMaterial({ color: 0xffdbac, roughness: 0.5 }));
+  head.position.y = 1.75; head.castShadow = true; g.add(head);
+  const lc = document.createElement('canvas'); lc.width = 512; lc.height = 128;
+  const lctx = lc.getContext('2d'); lctx.fillStyle = 'rgba(0,0,0,0.75)'; lctx.fillRect(0, 0, 512, 128);
+  lctx.fillStyle = 'white'; lctx.font = 'bold 48px sans-serif'; lctx.textAlign = 'center'; lctx.fillText(name, 256, 80);
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lc), transparent: true }));
+  label.position.y = 2.3; g.add(label); g.userData.label = label; scene.add(g); return g;
 }
 const boss = createCharacter('贺思杰', 0x1565c0, 0, 0);
 const employees = [createCharacter('李明', 0x4caf50, -7, -5), createCharacter('王芳', 0xff9800, -7, 2), createCharacter('张伟', 0x9c27b0, 7, -5), createCharacter('陈静', 0xf44336, 1, 5), createCharacter('刘强', 0x00bcd4, -1, 5)];
-const keys = { w: false, a: false, s: false, d: false };
-function bindBtn(id, key) {
-  const el = document.getElementById(id);
-  el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); keys[key] = true; }, { passive: false });
-  el.addEventListener('touchend', e => { e.preventDefault(); keys[key] = false; });
-  el.addEventListener('touchcancel', () => keys[key] = false);
+const joystick = document.getElementById('joystick');
+const knob = document.getElementById('knob');
+let joyActive = false;
+let joyVec = { x: 0, y: 0 };
+const joyCenter = { x: 0, y: 0 };
+joystick.addEventListener('touchstart', e => {
+  e.preventDefault();
+  joyActive = true;
+  const rect = joystick.getBoundingClientRect();
+  joyCenter.x = rect.left + rect.width / 2;
+  joyCenter.y = rect.top + rect.height / 2;
+  updateJoy(e.touches[0]);
+}, { passive: false });
+joystick.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (joyActive) updateJoy(e.touches[0]);
+}, { passive: false });
+joystick.addEventListener('touchend', () => {
+  joyActive = false;
+  joyVec = { x: 0, y: 0 };
+  knob.style.transform = 'translate(0, 0)';
+});
+function updateJoy(touch) {
+  let dx = touch.clientX - joyCenter.x;
+  let dy = touch.clientY - joyCenter.y;
+  const max = 35;
+  const len = Math.sqrt(dx * dx + dy * dy);
+  if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joyVec.x = dx / max;
+  joyVec.y = dy / max;
 }
-bindBtn('btn-w', 'w'); bindBtn('btn-a', 'a'); bindBtn('btn-s', 's'); bindBtn('btn-d', 'd');
-let yaw = 0, pitch = 0.3, lastTouchX = 0, lastTouchY = 0, isLooking = false;
+let yaw = 0, pitch = 0.25, isLooking = false, lastX = 0, lastY = 0;
 renderer.domElement.addEventListener('touchstart', e => {
   if (e.touches.length === 1) {
     const t = e.touches[0];
-    if (t.clientX > window.innerWidth * 0.45 && t.clientY < window.innerHeight * 0.75) {
-      isLooking = true; lastTouchX = t.clientX; lastTouchY = t.clientY;
+    if (t.clientX > window.innerWidth * 0.4 && t.clientY < window.innerHeight * 0.7) {
+      isLooking = true; lastX = t.clientX; lastY = t.clientY;
     }
   }
 }, { passive: false });
@@ -105,32 +129,32 @@ renderer.domElement.addEventListener('touchmove', e => {
   if (!isLooking || e.touches.length !== 1) return;
   e.preventDefault();
   const t = e.touches[0];
-  const dx = t.clientX - lastTouchX; const dy = t.clientY - lastTouchY;
-  yaw -= dx * 0.006; pitch += dy * 0.004;
-  pitch = Math.max(-0.4, Math.min(0.8, pitch));
-  lastTouchX = t.clientX; lastTouchY = t.clientY;
+  yaw -= (t.clientX - lastX) * 0.007;
+  pitch += (t.clientY - lastY) * 0.005;
+  pitch = Math.max(-0.3, Math.min(0.7, pitch));
+  lastX = t.clientX; lastY = t.clientY;
 }, { passive: false });
-renderer.domElement.addEventListener('touchend', () => { isLooking = false; });
-renderer.domElement.addEventListener('touchcancel', () => { isLooking = false; });
+renderer.domElement.addEventListener('touchend', () => isLooking = false);
+renderer.domElement.addEventListener('touchcancel', () => isLooking = false);
 const dialogEl = document.getElementById('dialog');
 const statusEl = document.getElementById('status');
 let nearby = null;
 document.getElementById('interact').addEventListener('touchstart', e => {
   e.preventDefault(); e.stopPropagation();
   for (const emp of employees) {
-    if (boss.position.distanceTo(emp.position) < 2.3) { showDialog(emp); return; }
+    if (boss.position.distanceTo(emp.position) < 2.4) { showDialog(emp); return; }
   }
 });
 function showDialog(emp) {
   nearby = emp;
   const tasks = ['写报告', '做PPT', '联系客户', '整理文件', '准备会议'];
   const t = tasks[Math.floor(Math.random() * tasks.length)];
-  dialogEl.innerHTML = `<h3>${emp.userData.name}</h3><p>${emp.userData.working ? '正在干活中...' : '老板好，有什么吩咐？'}</p><button onclick="assignTask('${t}')">安排：${t}</button><button onclick="closeDialog()">离开</button>`;
+  dialogEl.innerHTML = `<h3>${emp.userData.name}</h3><p>${emp.userData.working ? '正在干活...' : '老板好，有什么吩咐？'}</p><button onclick="assignTask('${t}')">安排：${t}</button><button onclick="closeDialog()">离开</button>`;
   dialogEl.style.display = 'block';
 }
 window.assignTask = function(task) {
   if (!nearby) return;
-  nearby.userData.task = task; nearby.userData.working = true;
+  nearby.userData.working = true;
   nearby.children[0].material.emissive = new THREE.Color(0x333333);
   statusEl.textContent = nearby.userData.name + ' 正在：' + task;
   dialogEl.innerHTML = `<h3>${nearby.userData.name}</h3><p>好的，马上开始「${task}」！</p><button onclick="closeDialog()">好的</button>`;
@@ -139,31 +163,29 @@ window.assignTask = function(task) {
   }, 7000);
 };
 window.closeDialog = function() { dialogEl.style.display = 'none'; nearby = null; };
-const clock = new THREE.Clock(); const speed = 3.8; const camDist = 7.5;
+const clock = new THREE.Clock(); const speed = 4.2; const camDist = 8;
 function animate() {
   requestAnimationFrame(animate);
   const dt = clock.getDelta();
-  const vel = new THREE.Vector3();
-  if (keys.w) vel.z -= 1; if (keys.s) vel.z += 1; if (keys.a) vel.x -= 1; if (keys.d) vel.x += 1;
-  if (vel.length() > 0) {
-    vel.normalize().multiplyScalar(speed * dt);
-    const moveDir = new THREE.Vector3(vel.x, 0, vel.z);
-    moveDir.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-    boss.position.add(moveDir);
-    if (moveDir.length() > 0.01) boss.lookAt(boss.position.clone().add(moveDir));
+  if (joyActive && (Math.abs(joyVec.x) > 0.05 || Math.abs(joyVec.y) > 0.05)) {
+    const move = new THREE.Vector3(joyVec.x, 0, joyVec.y);
+    move.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    move.multiplyScalar(speed * dt);
+    boss.position.add(move);
+    if (move.length() > 0.01) boss.lookAt(boss.position.clone().add(move));
   }
   boss.position.x = Math.max(-13, Math.min(13, boss.position.x));
   boss.position.z = Math.max(-12, Math.min(12, boss.position.z));
-  const offset = new THREE.Vector3(Math.sin(yaw) * camDist, 4.5 + Math.sin(pitch) * 3, Math.cos(yaw) * camDist);
-  camera.position.lerp(boss.position.clone().add(offset), 0.15);
-  camera.lookAt(boss.position.clone().add(new THREE.Vector3(0, 1.4, 0)));
+  const offset = new THREE.Vector3(Math.sin(yaw) * camDist, 4.8 + Math.sin(pitch) * 2.5, Math.cos(yaw) * camDist);
+  camera.position.lerp(boss.position.clone().add(offset), 0.18);
+  camera.lookAt(boss.position.clone().add(new THREE.Vector3(0, 1.5, 0)));
   employees.forEach(emp => {
-    if (!emp.userData.working && Math.random() < 0.004) {
-      emp.userData.target = new THREE.Vector3((Math.random() - 0.5) * 18, 0, (Math.random() - 0.5) * 16);
+    if (!emp.userData.working && Math.random() < 0.003) {
+      emp.userData.target = new THREE.Vector3((Math.random() - 0.5) * 16, 0, (Math.random() - 0.5) * 14);
     }
     if (emp.userData.target && !emp.userData.working) {
       const dir = emp.userData.target.clone().sub(emp.position);
-      if (dir.length() > 0.6) { dir.normalize().multiplyScalar(1.4 * dt); emp.position.add(dir); emp.lookAt(emp.position.clone().add(dir)); }
+      if (dir.length() > 0.7) { dir.normalize().multiplyScalar(1.3 * dt); emp.position.add(dir); emp.lookAt(emp.position.clone().add(dir)); }
     }
     emp.userData.label.lookAt(camera.position);
   });
@@ -175,8 +197,9 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
 });
-document.body.addEventListener('touchmove', e => { if (!isLooking) e.preventDefault(); }, { passive: false });
+document.body.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 </script>
 </body>
 </html>
