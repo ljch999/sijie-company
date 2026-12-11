@@ -6,92 +6,29 @@
 <title>贺思杰 · Gate 对冲套利</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: #0a0e17;
-  color: #e6edf3;
-  min-height: 100vh;
-  padding-bottom: 70px;
-}
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0a0e17; color: #e6edf3; min-height: 100vh; padding-bottom: 70px; }
 .page { display: none; }
 .page.active { display: block; }
-
-.control-page {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: calc(100vh - 70px);
-  padding: 20px;
-  text-align: center;
-}
+.control-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100vh - 70px); padding: 20px; text-align: center; }
 .control-page h1 { font-size: 1.6rem; color: #58a6ff; margin-bottom: 8px; }
 .control-page .sub { color: #8b949e; margin-bottom: 36px; font-size: 0.9rem; }
-.big-btn {
-  width: 150px;
-  height: 150px;
-  border-radius: 50%;
-  border: none;
-  font-size: 1.3rem;
-  font-weight: 700;
-  cursor: pointer;
-}
+.big-btn { width: 150px; height: 150px; border-radius: 50%; border: none; font-size: 1.3rem; font-weight: 700; cursor: pointer; }
 .big-btn.off { background: #21262d; color: #8b949e; border: 4px solid #30363d; }
-.big-btn.on {
-  background: linear-gradient(145deg, #da3633, #b62324);
-  color: white;
-  border: 4px solid #f85149;
-  box-shadow: 0 0 30px rgba(248,81,73,0.4);
-}
+.big-btn.on { background: linear-gradient(145deg, #da3633, #b62324); color: white; border: 4px solid #f85149; box-shadow: 0 0 30px rgba(248,81,73,0.4); }
 .status-text { margin-top: 20px; font-size: 0.95rem; color: #8b949e; }
 .status-text.running { color: #f85149; font-weight: 600; }
-.info-box {
-  margin-top: 32px;
-  background: #161b22;
-  border: 1px solid #30363d;
-  border-radius: 12px;
-  padding: 16px;
-  font-size: 0.84rem;
-  line-height: 1.6;
-  max-width: 340px;
-  text-align: left;
-}
+.info-box { margin-top: 32px; background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 16px; font-size: 0.84rem; line-height: 1.6; max-width: 340px; text-align: left; }
 .info-box strong { color: #58a6ff; }
 .warn { color: #d29922; margin-top: 8px; font-size: 0.8rem; }
-
-.market-header {
-  padding: 16px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
+.market-header { padding: 16px; display: flex; justify-content: space-between; align-items: center; }
 .market-header h2 { font-size: 1.15rem; color: #c9d1d9; }
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  padding: 0 16px 12px;
-}
-.stat {
-  background: #161b22;
-  border: 1px solid #30363d;
-  border-radius: 8px;
-  padding: 10px;
-  text-align: center;
-}
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 16px 12px; }
+.stat { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px; text-align: center; }
 .stat .label { font-size: 0.7rem; color: #8b949e; }
 .stat .val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
 .stat .val.green { color: #3fb950; }
 .search-wrap { padding: 0 16px 12px; }
-.search-wrap input {
-  width: 100%;
-  background: #0d1117;
-  border: 1px solid #30363d;
-  color: white;
-  padding: 10px 12px;
-  border-radius: 8px;
-  font-size: 0.95rem;
-}
+.search-wrap input { width: 100%; background: #0d1117; border: 1px solid #30363d; color: white; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; }
 .list-wrap { padding: 0 12px 20px; }
 table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
 th, td { padding: 8px 5px; text-align: left; border-bottom: 1px solid #21262d; }
@@ -102,41 +39,9 @@ tr:hover { background: #161b22; }
 .dir { font-size: 0.7rem; color: #8b949e; }
 .empty { text-align: center; color: #8b949e; padding: 20px 16px; }
 .error-box { background: #5a1a1a; border: 1px solid #f85149; border-radius: 8px; padding: 16px; margin: 12px; font-size: 0.85rem; color: #f0c14b; text-align: center; }
-.retry-btn {
-  margin-top: 12px;
-  background: #238636;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.9rem;
-}
-
-.nav {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: #0d1117;
-  border-top: 1px solid #30363d;
-  display: flex;
-  height: 60px;
-  z-index: 100;
-}
-.nav-btn {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  color: #8b949e;
-  font-size: 0.75rem;
-  cursor: pointer;
-  gap: 2px;
-}
+.retry-btn { margin-top: 12px; background: #238636; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; }
+.nav { position: fixed; bottom: 0; left: 0; right: 0; background: #0d1117; border-top: 1px solid #30363d; display: flex; height: 60px; z-index: 100; }
+.nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; background: none; border: none; color: #8b949e; font-size: 0.75rem; cursor: pointer; gap: 2px; }
 .nav-btn.active { color: #58a6ff; }
 .nav-btn .icon { font-size: 1.3rem; }
 </style>
@@ -173,35 +78,24 @@ tr:hover { background: #161b22; }
     <input type="text" id="search" placeholder="搜索币种（BTC、ETH..." oninput="render()">
   </div>
   <div class="list-wrap">
-    <div id="tableContainer" class="empty">正在连接 Gate API...</div>
+    <div id="tableContainer" class="empty">正在连接...</div>
   </div>
 </div>
 
 <nav class="nav">
-  <button class="nav-btn active" onclick="showPage('control')" id="navControl">
-    <span class="icon">⚙</span>
-    控制
-  </button>
-  <button class="nav-btn" onclick="showPage('market')" id="navMarket">
-    <span class="icon">📊</span>
-    行情
-  </button>
+  <button class="nav-btn active" onclick="showPage('control')" id="navControl"><span class="icon">⚙</span>控制</button>
+  <button class="nav-btn" onclick="showPage('market')" id="navMarket"><span class="icon">📊</span>行情</button>
 </nav>
 
 <script>
+const WORKER = 'https://sijie-company.lilijiacheng93.workers.dev';
 const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
 const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
-const PROXIES = [
-  'https://corsproxy.io/?',
-  'https://api.allorigins.win/raw?url='
-];
 
 let trading = false;
-let timer = null;
 let spotData = [];
 let futuresData = [];
 let allList = [];
-let proxyIndex = 0;
 
 function showPage(name) {
   document.getElementById('pageControl').classList.toggle('active', name === 'control');
@@ -215,13 +109,12 @@ function toggle() {
   const btn = document.getElementById('mainBtn');
   const status = document.getElementById('statusText');
   const mode = document.getElementById('modeText');
-
   if (trading) {
     btn.textContent = '关闭';
     btn.className = 'big-btn on';
     status.textContent = '真实套利已开启';
     status.className = 'status-text running';
-    mode.textContent = '真实资金对冲模式（需要 API Key）';
+    mode.textContent = '真实资金对冲模式';
   } else {
     btn.textContent = '开启';
     btn.className = 'big-btn off';
@@ -231,28 +124,14 @@ function toggle() {
   }
 }
 
-async function fetchUrl(url) {
-  // 先试代理
-  for (let i = 0; i < PROXIES.length; i++) {
-    const p = PROXIES[(proxyIndex + i) % PROXIES.length];
-    try {
-      const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 12000);
-      const res = await fetch(p + encodeURIComponent(url), { signal: controller.signal });
-      clearTimeout(t);
-      if (res.ok) {
-        proxyIndex = (proxyIndex + i) % PROXIES.length;
-        return await res.json();
-      }
-    } catch (e) { /* next */ }
-  }
-  // 最后试直连
+async function fetchViaWorker(url) {
+  const proxy = WORKER + '?url=' + encodeURIComponent(url);
   const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), 10000);
+  const t = setTimeout(() => controller.abort(), 20000);
   try {
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await fetch(proxy, { signal: controller.signal });
     clearTimeout(t);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) throw new Error('Worker ' + res.status);
     return await res.json();
   } catch (e) {
     clearTimeout(t);
@@ -268,8 +147,8 @@ async function fetchData() {
     statusEl.style.color = '#8b949e';
 
     const [spot, fut] = await Promise.all([
-      fetchUrl(SPOT_URL),
-      fetchUrl(FUTURES_URL)
+      fetchViaWorker(SPOT_URL),
+      fetchViaWorker(FUTURES_URL)
     ]);
 
     if (!Array.isArray(spot) || !Array.isArray(fut)) throw new Error('数据格式错误');
@@ -283,15 +162,13 @@ async function fetchData() {
     console.error(e);
     statusEl.textContent = '失败';
     statusEl.style.color = '#f85149';
-    tableEl.innerHTML = `<div class="error-box">加载失败<br><br>${e.message || '网络错误'}<br><br>可能是网络限制访问 Gate API。<br><button class="retry-btn" onclick="fetchData()">重试</button></div>`;
+    tableEl.innerHTML = `<div class="error-box">加载失败<br><br>${e.message || '网络错误'}<br><br>请先部署 Cloudflare Worker 代理。<br><button class="retry-btn" onclick="fetchData()">重试</button></div>`;
   }
 }
 
 function buildList() {
   const spotMap = {};
-  spotData.forEach(t => {
-    if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last);
-  });
+  spotData.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
 
   allList = [];
   futuresData.forEach(f => {
@@ -300,7 +177,6 @@ function buildList() {
     if (!spotMap[pair]) return;
     const rate = parseFloat(f.funding_rate);
     if (isNaN(rate) || Math.abs(rate) < 0.00001) return;
-
     const spot = spotMap[pair];
     const fut = parseFloat(f.last);
     if (isNaN(spot) || isNaN(fut) || spot <= 0) return;
@@ -308,13 +184,7 @@ function buildList() {
     const ratePct = rate * 100;
     const apr = ratePct * 3 * 365;
     const dir = rate > 0 ? '空永续+多现货' : '多永续+空现货';
-
-    allList.push({
-      pair,
-      symbol: pair.replace('_USDT',''),
-      spot, fut, basis, ratePct, apr, dir,
-      absRate: Math.abs(rate)
-    });
+    allList.push({ pair, symbol: pair.replace('_USDT',''), spot, fut, basis, ratePct, apr, dir, absRate: Math.abs(rate) });
   });
 
   allList.sort((a, b) => b.absRate - a.absRate);
@@ -328,28 +198,16 @@ function render() {
   const q = (document.getElementById('search').value || '').toUpperCase().trim();
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
   const show = filtered.slice(0, 150);
-
-  if (show.length === 0) {
-    document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>';
-    return;
-  }
+  if (show.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>'; return; }
 
   let html = '<table><thead><tr><th>币种</th><th>费率%</th><th>年化%</th><th>基差%</th><th>方向</th></tr></thead><tbody>';
   show.forEach(o => {
     const cls = o.ratePct > 0 ? 'positive' : 'negative';
     const basisCls = o.basis > 0 ? 'positive' : 'negative';
-    html += `<tr>
-      <td><strong>${o.symbol}</strong></td>
-      <td class="${cls}">${o.ratePct.toFixed(4)}</td>
-      <td class="${cls}">${o.apr.toFixed(1)}</td>
-      <td class="${basisCls}">${o.basis.toFixed(2)}</td>
-      <td class="dir">${o.dir}</td>
-    </tr>`;
+    html += `<tr><td><strong>${o.symbol}</strong></td><td class="${cls}">${o.ratePct.toFixed(4)}</td><td class="${cls}">${o.apr.toFixed(1)}</td><td class="${basisCls}">${o.basis.toFixed(2)}</td><td class="dir">${o.dir}</td></tr>`;
   });
   html += '</tbody></table>';
-  if (filtered.length > 150) {
-    html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 150，共 ${filtered.length}</p>`;
-  }
+  if (filtered.length > 150) html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 150，共 ${filtered.length}</p>`;
   document.getElementById('tableContainer').innerHTML = html;
 }
 
