@@ -21,6 +21,13 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
+    if (url.pathname === '/debug') {
+      return new Response(JSON.stringify({
+        hasState: !!env.STATE,
+        stateType: typeof env.STATE,
+        keys: Object.keys(env).filter(k => !k.startsWith('GATE'))
+      }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    }
     if (url.pathname === '/toggle') {
       const on = url.searchParams.get('on') === '1';
       await setEnabled(env, on);
@@ -28,12 +35,12 @@ export default {
         const b = await getBalance(env);
         if (b.ok) await setStartBalance(env, b.total);
       }
-      return new Response(JSON.stringify({ ok: true, enabled: on }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ ok: true, enabled: on, hasKV: !!env.STATE }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/status') {
       const enabled = await getEnabled(env);
       const positions = await getPositions(env);
-      return new Response(JSON.stringify({ enabled, positions: Object.keys(positions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ enabled, positions: Object.keys(positions), hasKV: !!env.STATE }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/balance') {
       try {
