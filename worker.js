@@ -113,7 +113,6 @@ async function runArbitrage(env) {
     const spotMap = {};
     spot.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
 
-    // 只做资金费为正的：买现货 + 空永续
     let candidates = [];
     fut.forEach(f => {
       if (!f.contract || !f.last || f.funding_rate == null) return;
@@ -143,7 +142,14 @@ async function runArbitrage(env) {
       contract: best.pair
     }));
 
-    const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
+    // 永续下单加 pos_margin_mode
+    const futBody = JSON.stringify({
+      contract: best.pair,
+      size: futSize,
+      price: '0',
+      tif: 'ioc',
+      pos_margin_mode: 'isolated'
+    });
     const spotBody = JSON.stringify({
       currency_pair: best.pair,
       side: 'buy',
