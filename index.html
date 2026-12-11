@@ -21,7 +21,7 @@ body { overflow: hidden; background: #000; font-family: system-ui, sans-serif; t
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-<div id="info"><strong>思杰公司</strong> · AI员工（多接口切换）</div>
+<div id="info"><strong>思杰公司</strong> · AI员工（全免Key自动切换）</div>
 <div id="status">室外 · 上海</div>
 <div id="joystick"><div id="knob"></div></div>
 <div id="interact">互动</div>
@@ -246,15 +246,15 @@ let nearby = null;
 let currentInterior = null;
 const AI_PROVIDERS = [
   {
-    name: 'OVHcloud',
-    url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
-    model: 'Qwen2.5-7B-Instruct',
-    headers: { 'Content-Type': 'application/json' }
-  },
-  {
     name: 'Kilo',
     url: 'https://ai-gateway.kilo.ai/api/v1/chat/completions',
     model: 'kilo-auto/free',
+    headers: { 'Content-Type': 'application/json' }
+  },
+  {
+    name: 'OVHcloud',
+    url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+    model: 'Qwen2.5-7B-Instruct',
     headers: { 'Content-Type': 'application/json' }
   },
   {
@@ -268,6 +268,12 @@ const AI_PROVIDERS = [
     url: 'https://api.llm7.io/v1/chat/completions',
     model: 'default',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer unused' }
+  },
+  {
+    name: 'AI Horde',
+    url: 'https://oai.aihorde.net/v1/chat/completions',
+    model: 'koboldcpp/mythomax-l2-13b',
+    headers: { 'Content-Type': 'application/json', 'apikey': '0000000000' }
   }
 ];
 async function callAI(emp, userMessage) {
