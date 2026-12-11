@@ -25,6 +25,10 @@ export default {
     if (url.pathname === '/status') {
       return new Response(JSON.stringify({ enabled: tradingEnabled, positions: Object.keys(openedPositions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
+    if (url.pathname === '/balance') {
+      const balance = await getBalance(env);
+      return new Response(JSON.stringify(balance), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    }
     if (target) {
       try {
         const res = await fetch(target);
@@ -82,26 +86,31 @@ async function gateRequest(env, method, path, bodyStr, query) {
   return res.json();
 }
 
+async function getBalance(env) {
+  try {
+    const spot = await gateRequest(env, 'GET', '/spot/accounts', '');
+    const fut = await gateRequest(env, 'GET', '/futures/usdt/accounts', '');
+    let spotUsdt = 0;
+    if (Array.isArray(spot)) {
+      const u = spot.find(a => a.currency === 'USDT');
+      if (u) spotUsdt = parseFloat(u.available) + parseFloat(u.locked || 0);
+    }
+    const futUsdt = fut.total ? parseFloat(fut.total) : 0;
+    return { ok: true, total: (spotUsdt + futUsdt).toFixed(2), spot: spotUsdt.toFixed(2), fut: futUsdt.toFixed(2) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 async function closePositions(env) {
   const results = [];
   for (const pair of Object.keys(openedPositions)) {
     const pos = openedPositions[pair];
-    // 平永续
     const futClose = await gateRequest(env, 'POST', '/futures/usdt/orders', JSON.stringify({
-      contract: pair,
-      size: -pos.futSize,
-      price: '0',
-      tif: 'ioc',
-      reduce_only: true
+      contract: pair, size: -pos.futSize, price: '0', tif: 'ioc', reduce_only: true
     }));
-    // 平现货
     const spotClose = await gateRequest(env, 'POST', '/spot/orders', JSON.stringify({
-      currency_pair: pair,
-      side: pos.spotSide === 'buy' ? 'sell' : 'buy',
-      amount: pos.qty,
-      type: 'market',
-      time_in_force: 'ioc',
-      account: 'spot'
+      currency_pair: pair, side: pos.spotSide === 'buy' ? 'sell' : 'buy', amount: pos.qty, type: 'market', time_in_force: 'ioc', account: 'spot'
     }));
     results.push({ pair, futClose, spotClose });
     delete openedPositions[pair];
@@ -113,13 +122,11 @@ async function runArbitrage(env) {
   if (!env.GATE_API_KEY || !env.GATE_API_SECRET) return { ok: false, msg: 'no key' };
   const secsToSettle = getSecondsToSettle();
 
-  // 结算后平仓
   if (secsToSettle > 3600 && Object.keys(openedPositions).length > 0) {
     const closed = await closePositions(env);
     return { ok: true, msg: 'closed after settle', closed };
   }
 
-  // 只在结算前90秒内开仓
   if (secsToSettle > OPEN_BEFORE_SEC) {
     return { ok: true, msg: 'waiting', secsToSettle };
   }
@@ -170,7 +177,6 @@ async function runArbitrage(env) {
     ]);
 
     openedPositions[best.pair] = { futSize, spotSide, qty };
-
     return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle };
   } catch (e) {
     return { ok: false, error: e.message };

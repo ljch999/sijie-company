@@ -11,7 +11,11 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 .page.active { display: block; }
 .control-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100vh - 70px); padding: 20px; text-align: center; }
 .control-page h1 { font-size: 1.6rem; color: #58a6ff; margin-bottom: 8px; }
-.control-page .sub { color: #8b949e; margin-bottom: 36px; font-size: 0.9rem; }
+.control-page .sub { color: #8b949e; margin-bottom: 16px; font-size: 0.9rem; }
+.balance-box { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 16px 24px; margin-bottom: 24px; }
+.balance-box .label { font-size: 0.75rem; color: #8b949e; }
+.balance-box .amount { font-size: 1.8rem; font-weight: 700; color: #3fb950; margin-top: 4px; }
+.balance-box .detail { font-size: 0.75rem; color: #8b949e; margin-top: 6px; }
 .big-btn { width: 150px; height: 150px; border-radius: 50%; border: none; font-size: 1.3rem; font-weight: 700; cursor: pointer; }
 .big-btn.off { background: #21262d; color: #8b949e; border: 4px solid #30363d; }
 .big-btn.on { background: linear-gradient(145deg, #da3633, #b62324); color: white; border: 4px solid #f85149; box-shadow: 0 0 30px rgba(248,81,73,0.4); }
@@ -56,12 +60,18 @@ tr:hover { background: #161b22; }
   <div class="control-page">
     <h1>佳成套利</h1>
     <div class="sub">现货 + 永续对冲</div>
+    <div class="balance-box">
+      <div class="label">账户总资金</div>
+      <div class="amount" id="totalBalance">--</div>
+      <div class="detail" id="balanceDetail">现货 -- | 永续 --</div>
+    </div>
     <button class="big-btn off" id="mainBtn" onclick="toggle()">开启</button>
     <div class="status-text" id="statusText">关闭（仅监控）</div>
     <div class="info-box">
       <strong>开仓优先级：</strong>利润最高的优先<br><br>
       <strong>杠杆：</strong>2 倍<br>
-      <strong>开仓条件：</strong>扣掉成本后有利润<br>
+      <strong>开仓：</strong>结算前 90 秒<br>
+      <strong>平仓：</strong>结算后自动平<br>
       <div class="warn">⚠ 关闭后后台停止下单</div>
     </div>
   </div>
@@ -115,9 +125,7 @@ async function toggle() {
   trading = !trading;
   const btn = document.getElementById('mainBtn');
   const status = document.getElementById('statusText');
-  try {
-    await fetch(WORKER + '/toggle?on=' + (trading ? '1' : '0'));
-  } catch (e) {}
+  try { await fetch(WORKER + '/toggle?on=' + (trading ? '1' : '0')); } catch (e) {}
   if (trading) {
     btn.textContent = '关闭';
     btn.className = 'big-btn on';
@@ -143,6 +151,17 @@ async function loadStatus() {
       btn.className = 'big-btn on';
       status.textContent = '真实套利已开启';
       status.className = 'status-text running';
+    }
+  } catch (e) {}
+}
+
+async function loadBalance() {
+  try {
+    const res = await fetch(WORKER + '/balance');
+    const data = await res.json();
+    if (data.ok) {
+      document.getElementById('totalBalance').textContent = data.total + ' USDT';
+      document.getElementById('balanceDetail').textContent = '现货 ' + data.spot + ' | 永续 ' + data.fut;
     }
   } catch (e) {}
 }
@@ -268,8 +287,10 @@ function render() {
 }
 
 loadStatus();
+loadBalance();
 fetchData();
 setInterval(fetchData, 2000);
+setInterval(loadBalance, 30000);
 </script>
 </body>
 </html>
