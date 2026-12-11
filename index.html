@@ -30,8 +30,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 .search-wrap { padding: 0 16px 12px; }
 .search-wrap input { width: 100%; background: #0d1117; border: 1px solid #30363d; color: white; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; }
 .list-wrap { padding: 0 12px 20px; }
-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-th, td { padding: 10px 6px; text-align: left; border-bottom: 1px solid #21262d; }
+table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+th, td { padding: 10px 5px; text-align: left; border-bottom: 1px solid #21262d; }
 th { color: #8b949e; font-weight: 600; position: sticky; top: 0; background: #0a0e17; }
 tr:hover { background: #161b22; }
 .positive { color: #3fb950; font-weight: 600; }
@@ -93,7 +93,7 @@ tr:hover { background: #161b22; }
 const WORKER = 'https://sijie-company.lilijiacheng93.workers.dev';
 const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
 const FUTURES_URL = 'https://api.gateio.ws/api/v4/futures/usdt/tickers';
-const COST_PCT = 0.10; // 50% 手续费减免后的预估成本
+const COST_PCT = 0.10;
 
 let trading = false;
 let spotData = [];
@@ -136,7 +136,9 @@ function getNextSettle() {
   settle.setUTCHours(next === 24 ? 0 : next, 0, 0, 0);
   if (next === 24) settle.setUTCDate(settle.getUTCDate() + 1);
   const mins = Math.max(0, Math.round((settle - now) / 60000));
-  return { mins, text: mins + '分' };
+  const hh = String(settle.getHours()).padStart(2, '0');
+  const mm = String(settle.getMinutes()).padStart(2, '0');
+  return { mins, time: hh + ':' + mm, text: mins + '分' };
 }
 
 async function tryFetch(url) {
@@ -222,7 +224,8 @@ function buildList() {
       absRate,
       profit,
       netPct,
-      settleMins: settle.mins
+      settleMins: settle.mins,
+      settleTime: settle.time
     });
   });
 
@@ -242,14 +245,14 @@ function render() {
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
   if (filtered.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>'; return; }
 
-  let html = '<table><thead><tr><th>币种</th><th>离结算</th><th>资金费率</th><th>利润</th></tr></thead><tbody>';
+  let html = '<table><thead><tr><th>币种</th><th>费率变化</th><th>资金费率</th><th>利润</th></tr></thead><tbody>';
   filtered.forEach(o => {
     const cls = o.ratePct > 0 ? 'positive' : (o.ratePct < 0 ? 'negative' : '');
     const profitCls = o.profit ? 'profit' : 'no-profit';
     const profitText = o.profit ? '+' + o.netPct.toFixed(3) + '%' : '无';
     html += `<tr>
       <td><strong>${o.symbol}</strong></td>
-      <td>${o.settleMins}分</td>
+      <td>${o.settleTime}</td>
       <td class="${cls}">${o.ratePct.toFixed(4)}%</td>
       <td class="${profitCls}">${profitText}</td>
     </tr>`;
