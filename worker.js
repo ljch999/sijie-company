@@ -89,11 +89,26 @@ async function runArbitrage(env) {
 
     const qty = (POSITION_USDT / best.spotPrice).toFixed(2);
     const futSize = best.dir === 'short_fut' ? -parseFloat(qty) : parseFloat(qty);
-    const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
+
+    // 永续市价单，全仓模式
+    const futBody = JSON.stringify({
+      contract: best.pair,
+      size: futSize,
+      price: '0',
+      tif: 'ioc',
+      reduce_only: false
+    });
     const futOrder = await gateRequest(env, 'POST', '/futures/usdt/orders', futBody);
 
+    // 现货市价单，不带 tif
     const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
-    const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qty, type: 'market', account: 'spot' });
+    const spotBody = JSON.stringify({
+      currency_pair: best.pair,
+      side: spotSide,
+      amount: qty,
+      type: 'market',
+      account: 'spot'
+    });
     const spotOrder = await gateRequest(env, 'POST', '/spot/orders', spotBody);
 
     return { ok: true, msg: 'done', best, futOrder, spotOrder };
