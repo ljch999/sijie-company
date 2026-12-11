@@ -1,9 +1,16 @@
-// Cloudflare Worker 代理 — 优先快速接口，缩短超时
+// Cloudflare Worker 代理 — 更多免 Key 接口
 const PROVIDERS = [
   {
     name: 'Kilo',
     url: 'https://ai-gateway.kilo.ai/api/v1/chat/completions',
     model: 'kilo-auto/free',
+    headers: { 'Content-Type': 'application/json' },
+    timeout: 6000
+  },
+  {
+    name: 'Kilo2',
+    url: 'https://api.kilo.ai/api/gateway/v1/chat/completions',
+    model: 'stealth/glyph-cluster',
     headers: { 'Content-Type': 'application/json' },
     timeout: 7000
   },
@@ -12,12 +19,19 @@ const PROVIDERS = [
     url: 'https://text.pollinations.ai/openai/chat/completions',
     model: 'openai-fast',
     headers: { 'Content-Type': 'application/json' },
-    timeout: 6000
+    timeout: 5500
   },
   {
     name: 'OVH',
     url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
     model: 'Qwen2.5-7B-Instruct',
+    headers: { 'Content-Type': 'application/json' },
+    timeout: 7000
+  },
+  {
+    name: 'OVH2',
+    url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+    model: 'Meta-Llama-3_3-70B-Instruct',
     headers: { 'Content-Type': 'application/json' },
     timeout: 8000
   },
@@ -27,6 +41,13 @@ const PROVIDERS = [
     model: 'koboldcpp/mythomax-l2-13b',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer 0000000000' },
     timeout: 9000
+  },
+  {
+    name: 'LLM7',
+    url: 'https://api.llm7.io/v1/chat/completions',
+    model: 'default',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer unused' },
+    timeout: 6000
   }
 ];
 
