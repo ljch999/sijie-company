@@ -10,36 +10,73 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background: #0a0e17;
   color: #e6edf3;
+  min-height: 100vh;
+  padding-bottom: 70px;
 }
-.header {
-  padding: 16px 16px 8px;
+.page { display: none; }
+.page.active { display: block; }
+
+/* Page 1: Control */
+.control-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - 70px);
+  padding: 20px;
+  text-align: center;
+}
+.control-page h1 { font-size: 1.6rem; color: #58a6ff; margin-bottom: 8px; }
+.control-page .sub { color: #8b949e; margin-bottom: 40px; font-size: 0.9rem; }
+.big-btn {
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  border: none;
+  font-size: 1.4rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.big-btn.off {
+  background: #21262d;
+  color: #8b949e;
+  border: 4px solid #30363d;
+}
+.big-btn.on {
+  background: linear-gradient(145deg, #238636, #1a7f37);
+  color: white;
+  border: 4px solid #3fb950;
+  box-shadow: 0 0 30px rgba(63,185,80,0.35);
+}
+.status-text { margin-top: 24px; font-size: 0.95rem; color: #8b949e; }
+.status-text.running { color: #3fb950; }
+.info-box {
+  margin-top: 40px;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 12px;
+  padding: 16px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  max-width: 320px;
+  text-align: left;
+}
+.info-box strong { color: #58a6ff; }
+
+/* Page 2: Market */
+.market-header {
+  padding: 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
 }
-.header h1 { font-size: 1.25rem; color: #58a6ff; }
-.header .sub { font-size: 0.8rem; color: #8b949e; }
-.btn {
-  padding: 10px 22px;
-  border-radius: 8px;
-  border: none;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  min-width: 90px;
-}
-.btn.off { background: #21262d; color: #8b949e; border: 1px solid #30363d; }
-.btn.on { background: #238636; color: white; }
-.status { font-size: 0.85rem; color: #8b949e; padding: 0 16px 8px; }
-.status.running { color: #3fb950; }
-.status.error { color: #f85149; }
+.market-header h2 { font-size: 1.15rem; color: #c9d1d9; }
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  padding: 8px 16px;
+  padding: 0 16px 12px;
 }
 .stat {
   background: #161b22;
@@ -48,10 +85,10 @@ body {
   padding: 10px;
   text-align: center;
 }
-.stat .label { font-size: 0.72rem; color: #8b949e; }
-.stat .val { font-size: 1.1rem; font-weight: 700; margin-top: 2px; }
+.stat .label { font-size: 0.7rem; color: #8b949e; }
+.stat .val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
 .stat .val.green { color: #3fb950; }
-.search-wrap { padding: 8px 16px; }
+.search-wrap { padding: 0 16px 12px; }
 .search-wrap input {
   width: 100%;
   background: #0d1117;
@@ -61,50 +98,93 @@ body {
   border-radius: 8px;
   font-size: 0.95rem;
 }
-.list-wrap { padding: 0 12px 40px; }
+.list-wrap { padding: 0 12px 20px; }
 table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
 th, td { padding: 8px 5px; text-align: left; border-bottom: 1px solid #21262d; }
 th { color: #8b949e; font-weight: 600; position: sticky; top: 0; background: #0a0e17; }
 tr:hover { background: #161b22; }
 .positive { color: #3fb950; font-weight: 600; }
 .negative { color: #f85149; font-weight: 600; }
-.dir { font-size: 0.72rem; color: #8b949e; }
-.footer {
-  text-align: center;
-  padding: 16px;
-  color: #6e7681;
-  font-size: 0.72rem;
+.dir { font-size: 0.7rem; color: #8b949e; }
+.empty { text-align: center; color: #8b949e; padding: 40px 16px; }
+
+/* Bottom Nav */
+.nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #0d1117;
+  border-top: 1px solid #30363d;
+  display: flex;
+  height: 60px;
+  z-index: 100;
 }
+.nav-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: #8b949e;
+  font-size: 0.75rem;
+  cursor: pointer;
+  gap: 2px;
+}
+.nav-btn.active { color: #58a6ff; }
+.nav-btn .icon { font-size: 1.3rem; }
 </style>
 </head>
 <body>
-<div class="header">
-  <div>
-    <h1>贺思杰 · Gate 对冲套利</h1>
-    <div class="sub">现货+永续 · 全部币种</div>
+
+<!-- Page 1: Control -->
+<div class="page active" id="pageControl">
+  <div class="control-page">
+    <h1>贺思杰 · Gate</h1>
+    <div class="sub">现货 + 永续对冲套利</div>
+    <button class="big-btn off" id="mainBtn" onclick="toggle()">开启</button>
+    <div class="status-text" id="statusText">未开启</div>
+    <div class="info-box">
+      <strong>策略：</strong>吃资金费，保持市场中性<br>
+      费率 &gt; 0 → 空永续 + 多现货<br>
+      费率 &lt; 0 → 多永续 + 空现货<br>
+      <span style="color:#6e7681;">仅监控公开行情，不下单</span>
+    </div>
   </div>
-  <button class="btn off" id="mainBtn" onclick="toggle()">开启</button>
 </div>
 
-<div class="status" id="statusBar">未开启 · 点按钮开始监控</div>
-
-<div class="stats" id="stats" style="display:none;">
-  <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
-  <div class="stat"><div class="label">机会数</div><div class="val green" id="oppCount">0</div></div>
-  <div class="stat"><div class="label">最高年化</div><div class="val green" id="maxApr">--</div></div>
+<!-- Page 2: Market -->
+<div class="page" id="pageMarket">
+  <div class="market-header">
+    <h2>Gate 币种行情</h2>
+    <span id="marketStatus" style="font-size:0.8rem;color:#8b949e;">未开启</span>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
+    <div class="stat"><div class="label">机会数</div><div class="val green" id="oppCount">0</div></div>
+    <div class="stat"><div class="label">最高年化</div><div class="val green" id="maxApr">--</div></div>
+  </div>
+  <div class="search-wrap">
+    <input type="text" id="search" placeholder="搜索币种（BTC、ETH..." oninput="render()">
+  </div>
+  <div class="list-wrap">
+    <div id="tableContainer" class="empty">请先在「控制」页开启监控</div>
+  </div>
 </div>
 
-<div class="search-wrap" id="searchWrap" style="display:none;">
-  <input type="text" id="search" placeholder="搜索币种（如 BTC、ETH）..." oninput="render()">
-</div>
-
-<div class="list-wrap" id="listWrap" style="display:none;">
-  <div id="tableContainer">点开启后加载</div>
-</div>
-
-<div class="footer">
-  Gate.io 公开 API · 仅监控不下单 · 不连接真实账户
-</div>
+<!-- Bottom Navigation -->
+<nav class="nav">
+  <button class="nav-btn active" onclick="showPage('control')" id="navControl">
+    <span class="icon">⚙</span>
+    控制
+  </button>
+  <button class="nav-btn" onclick="showPage('market')" id="navMarket">
+    <span class="icon">📊</span>
+    行情
+  </button>
+</nav>
 
 <script>
 const SPOT_URL = 'https://api.gateio.ws/api/v4/spot/tickers';
@@ -116,33 +196,37 @@ let spotData = [];
 let futuresData = [];
 let allList = [];
 
-function setStatus(text, cls) {
-  const bar = document.getElementById('statusBar');
-  bar.textContent = text;
-  bar.className = 'status ' + (cls || '');
+function showPage(name) {
+  document.getElementById('pageControl').classList.toggle('active', name === 'control');
+  document.getElementById('pageMarket').classList.toggle('active', name === 'market');
+  document.getElementById('navControl').classList.toggle('active', name === 'control');
+  document.getElementById('navMarket').classList.toggle('active', name === 'market');
 }
 
 function toggle() {
   running = !running;
   const btn = document.getElementById('mainBtn');
+  const status = document.getElementById('statusText');
+  const marketStatus = document.getElementById('marketStatus');
 
   if (running) {
     btn.textContent = '关闭';
-    btn.className = 'btn on';
-    setStatus('正在拉取数据...', 'running');
-    document.getElementById('stats').style.display = 'grid';
-    document.getElementById('searchWrap').style.display = 'block';
-    document.getElementById('listWrap').style.display = 'block';
-    document.getElementById('tableContainer').innerHTML = '正在加载 Gate 行情...';
+    btn.className = 'big-btn on';
+    status.textContent = '运行中';
+    status.className = 'status-text running';
+    marketStatus.textContent = '运行中';
+    marketStatus.style.color = '#3fb950';
+    document.getElementById('tableContainer').innerHTML = '正在加载...';
+    document.getElementById('tableContainer').className = '';
     fetchData();
     timer = setInterval(fetchData, 5000);
   } else {
     btn.textContent = '开启';
-    btn.className = 'btn off';
-    setStatus('已停止');
-    document.getElementById('stats').style.display = 'none';
-    document.getElementById('searchWrap').style.display = 'none';
-    document.getElementById('listWrap').style.display = 'none';
+    btn.className = 'big-btn off';
+    status.textContent = '已停止';
+    status.className = 'status-text';
+    marketStatus.textContent = '已停止';
+    marketStatus.style.color = '#8b949e';
     clearInterval(timer);
   }
 }
@@ -150,25 +234,22 @@ function toggle() {
 async function fetchData() {
   if (!running) return;
   try {
-    setStatus('正在拉取 Gate 数据...', 'running');
     const [spotRes, futRes] = await Promise.all([
       fetch(SPOT_URL),
       fetch(FUTURES_URL)
     ]);
-    if (!spotRes.ok) throw new Error('现货 API ' + spotRes.status);
-    if (!futRes.ok) throw new Error('合约 API ' + futRes.status);
+    if (!spotRes.ok || !futRes.ok) throw new Error('API ' + (spotRes.status || futRes.status));
     spotData = await spotRes.json();
     futuresData = await futRes.json();
-    if (!Array.isArray(spotData) || !Array.isArray(futuresData)) {
-      throw new Error('数据格式错误');
-    }
+    if (!Array.isArray(spotData) || !Array.isArray(futuresData)) throw new Error('数据格式错误');
     buildList();
     render();
-    setStatus('运行中 · 已加载 ' + allList.length + ' 个币种', 'running');
+    document.getElementById('marketStatus').textContent = '已加载 ' + allList.length + ' 个';
   } catch (e) {
     console.error(e);
-    setStatus('拉取失败: ' + e.message, 'error');
-    document.getElementById('tableContainer').innerHTML = '<p style="color:#f85149;padding:12px;">加载失败：' + e.message + '<br>请检查网络或稍后重试</p>';
+    document.getElementById('marketStatus').textContent = '失败';
+    document.getElementById('marketStatus').style.color = '#f85149';
+    document.getElementById('tableContainer').innerHTML = '<p class="empty">加载失败：' + e.message + '</p>';
   }
 }
 
@@ -180,7 +261,7 @@ function buildList() {
 
   allList = [];
   futuresData.forEach(f => {
-    if (!f.contract || !f.last || f.funding_rate === undefined || f.funding_rate === null) return;
+    if (!f.contract || !f.last || f.funding_rate == null) return;
     const pair = f.contract;
     if (!spotMap[pair]) return;
     const rate = parseFloat(f.funding_rate);
@@ -197,12 +278,7 @@ function buildList() {
     allList.push({
       pair,
       symbol: pair.replace('_USDT',''),
-      spot,
-      fut,
-      basis,
-      ratePct,
-      apr,
-      dir,
+      spot, fut, basis, ratePct, apr, dir,
       absRate: Math.abs(rate)
     });
   });
@@ -210,20 +286,17 @@ function buildList() {
   allList.sort((a, b) => b.absRate - a.absRate);
   document.getElementById('totalPairs').textContent = allList.length;
   document.getElementById('oppCount').textContent = allList.length;
-  if (allList.length) {
-    document.getElementById('maxApr').textContent = Math.abs(allList[0].apr).toFixed(1) + '%';
-  } else {
-    document.getElementById('maxApr').textContent = '--';
-  }
+  document.getElementById('maxApr').textContent = allList.length ? Math.abs(allList[0].apr).toFixed(1) + '%' : '--';
 }
 
 function render() {
+  if (!running || allList.length === 0) return;
   const q = (document.getElementById('search').value || '').toUpperCase().trim();
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
   const show = filtered.slice(0, 150);
 
   if (show.length === 0) {
-    document.getElementById('tableContainer').innerHTML = '<p style="color:#8b949e;padding:16px;text-align:center;">暂无符合条件的币种</p>';
+    document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配结果</p>';
     return;
   }
 
@@ -241,7 +314,7 @@ function render() {
   });
   html += '</tbody></table>';
   if (filtered.length > 150) {
-    html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 150 条，共 ${filtered.length} 条，可搜索</p>`;
+    html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 150，共 ${filtered.length} 条</p>`;
   }
   document.getElementById('tableContainer').innerHTML = html;
 }
