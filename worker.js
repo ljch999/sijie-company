@@ -43,18 +43,6 @@ async function savePositions(env, positions) {
   memPositions = positions;
 }
 
-function getSecondsToSettle() {
-  const now = new Date();
-  const utcHour = now.getUTCHours();
-  const nextHours = [0, 8, 16, 24];
-  let next = nextHours.find(h => h > utcHour);
-  if (next === undefined) next = 24;
-  const settle = new Date(now);
-  settle.setUTCHours(next === 24 ? 0 : next, 0, 0, 0);
-  if (next === 24) settle.setUTCDate(settle.getUTCDate() + 1);
-  return Math.floor((settle - now) / 1000);
-}
-
 async function sha512Hex(text) {
   const hash = await crypto.subtle.digest('SHA-512', new TextEncoder().encode(text));
   return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -166,13 +154,17 @@ async function runArbitrage(env) {
     if (candidates.length === 0) return { ok: true, msg: 'no opportunity' };
 
     const errors = [];
-    for (const best of candidates.slice(0, 3)) {
+    for (const best of candidates.slice(0, 2)) {
       if (useUsdt < best.minOrder) continue;
 
+      // 设置逐仓
       await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
         mode: 'ISOLATED',
         contract: best.pair
       }));
+
+      // 设置杠杆
+      await gateRequest(env, 'POST', '/futures/usdt/positions/' + best.pair + '/leverage', '', 'leverage=' + LEVERAGE);
 
       const qty = useUsdt / best.spotPrice;
       const qtyStr = qty.toFixed(2);
@@ -180,7 +172,14 @@ async function runArbitrage(env) {
       const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
       const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
-      const spotBody = JSON.stringify({ currency_pair: best.pair, side: spotSide, amount: qtyStr, type: 'market', account: 'unified' });
+      const spotBody = JSON.stringify({
+        currency_pair: best.pair,
+        side: spotSide,
+        amount: qtyStr,
+        type: 'market',
+        time_in_force: 'ioc',
+        account: 'unified'
+      });
 
       const [futOrder, spotOrder] = await Promise.all([
         gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
