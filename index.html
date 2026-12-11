@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>思杰公司 · 上海风格</title>
+<title>思杰公司 · 上海风格 + AI员工</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body { overflow: hidden; background: #000; font-family: system-ui, sans-serif; touch-action: none; }
@@ -16,11 +16,12 @@ body { overflow: hidden; background: #000; font-family: system-ui, sans-serif; t
 #dialog h3 { margin-bottom: 6px; color: #4fc3f7; font-size: 15px; }
 #dialog p { margin-bottom: 8px; font-size: 13px; line-height: 1.4; }
 #dialog button { background: #1976d2; color: white; border: none; padding: 7px 12px; margin: 3px 3px 0 0; border-radius: 6px; font-size: 13px; }
+#dialog input { width: 100%; padding: 6px; margin: 6px 0; border-radius: 4px; border: none; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-<div id="info"><strong>思杰公司</strong> · 上海风格城市</div>
+<div id="info"><strong>思杰公司</strong> · AI员工</div>
 <div id="status">室外 · 上海</div>
 <div id="joystick"><div id="knob"></div></div>
 <div id="interact">互动</div>
@@ -43,36 +44,16 @@ const sun = new THREE.DirectionalLight(0xffcc88, 1.35);
 sun.position.set(140, 70, -100);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.near = 10; sun.shadow.camera.far = 500;
-sun.shadow.camera.left = -200; sun.shadow.camera.right = 200;
-sun.shadow.camera.top = 200; sun.shadow.camera.bottom = -200;
 scene.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), new THREE.MeshStandardMaterial({ color: 0x3a4a32, roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const river = new THREE.Mesh(new THREE.PlaneGeometry(80, 900), new THREE.MeshStandardMaterial({ color: 0x1a5a8a, roughness: 0.15, metalness: 0.6, transparent: true, opacity: 0.85 }));
-river.rotation.x = -Math.PI / 2; river.position.set(180, 0.02, 0); river.receiveShadow = true; scene.add(river);
-const bankMat = new THREE.MeshStandardMaterial({ color: 0x555555 });
-[-1,1].forEach(s => {
-  const bank = new THREE.Mesh(new THREE.PlaneGeometry(8, 900), bankMat);
-  bank.rotation.x = -Math.PI / 2; bank.position.set(180 + s*44, 0.04, 0); scene.add(bank);
-});
-const roadMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.85 });
-const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.75 });
+river.rotation.x = -Math.PI / 2; river.position.set(180, 0.02, 0); scene.add(river);
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a });
 const lineMat = new THREE.MeshBasicMaterial({ color: 0xffee00 });
 function addRoad(x, z, w, l, horizontal) {
   const road = new THREE.Mesh(new THREE.PlaneGeometry(w, l), roadMat);
-  road.rotation.x = -Math.PI / 2; road.position.set(x, 0.03, z); road.receiveShadow = true; scene.add(road);
-  if (horizontal) {
-    [-1,1].forEach(s => {
-      const sw = new THREE.Mesh(new THREE.PlaneGeometry(l, 3.5), sidewalkMat);
-      sw.rotation.x = -Math.PI / 2; sw.position.set(x, 0.05, z + s*(w/2 + 1.8)); scene.add(sw);
-    });
-  } else {
-    [-1,1].forEach(s => {
-      const sw = new THREE.Mesh(new THREE.PlaneGeometry(3.5, l), sidewalkMat);
-      sw.rotation.x = -Math.PI / 2; sw.position.set(x + s*(w/2 + 1.8), 0.05, z); scene.add(sw);
-    });
-  }
+  road.rotation.x = -Math.PI / 2; road.position.set(x, 0.03, z); scene.add(road);
   for (let i = -l/2 + 8; i < l/2; i += 14) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(horizontal ? 5 : 0.35, horizontal ? 0.35 : 5), lineMat);
     m.rotation.x = -Math.PI / 2;
@@ -87,22 +68,17 @@ for (let i = -320; i <= 320; i += 80) {
   addRoad(i, 0, 9, 700, false);
   addRoad(0, i, 700, 9, true);
 }
-function createBuilding(x, z, w, d, floors, style) {
+function createBuilding(x, z, w, d, floors) {
   const g = new THREE.Group();
   const fh = 3.5;
   const h = floors * fh;
   const baseCol = new THREE.Color().setHSL(0.04 + Math.random()*0.1, 0.06 + Math.random()*0.08, 0.32 + Math.random()*0.18);
   const mat = new THREE.MeshStandardMaterial({ color: baseCol, roughness: 0.5, metalness: 0.18 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  body.position.y = h/2; body.castShadow = true; body.receiveShadow = true; g.add(body);
+  body.position.y = h/2; body.castShadow = true; g.add(body);
   if (floors > 15) {
     const s1 = new THREE.Mesh(new THREE.BoxGeometry(w*0.7, fh*5, d*0.7), mat.clone());
-    s1.position.y = h + fh*2.5; s1.castShadow = true; g.add(s1);
-    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 10), new THREE.MeshStandardMaterial({ color: 0x444444 }));
-    antenna.position.y = h + fh*6; g.add(antenna);
-  } else if (floors > 8) {
-    const top = new THREE.Mesh(new THREE.BoxGeometry(w*0.65, fh*2.5, d*0.65), mat.clone());
-    top.position.y = h + fh*1.2; top.castShadow = true; g.add(top);
+    s1.position.y = h + fh*2.5; g.add(s1);
   }
   const winMat = new THREE.MeshBasicMaterial({ color: 0xffeedd, transparent: true, opacity: 0.5 });
   const cols = Math.max(2, Math.floor(w / 2.2));
@@ -123,26 +99,12 @@ for (let bx = -350; bx <= 350; bx += 70) {
     if (Math.abs(bx - 180) < 50) continue;
     const nearRiver = Math.abs(bx - 180) < 120;
     const floors = nearRiver ? 12 + Math.floor(Math.random()*22) : 6 + Math.floor(Math.random()*12);
-    const bw = 18 + Math.random()*16;
-    const bd = 16 + Math.random()*14;
-    createBuilding(bx + (Math.random()-0.5)*12, bz + (Math.random()-0.5)*12, bw, bd, floors);
+    createBuilding(bx + (Math.random()-0.5)*12, bz + (Math.random()-0.5)*12, 18 + Math.random()*16, 16 + Math.random()*14, floors);
   }
 }
 const hq = new THREE.Group();
-const hqMat = new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.2, metalness: 0.4 });
-const hqBody = new THREE.Mesh(new THREE.BoxGeometry(40, 48, 28), hqMat);
+const hqBody = new THREE.Mesh(new THREE.BoxGeometry(40, 48, 28), new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.2, metalness: 0.4 }));
 hqBody.position.y = 24; hqBody.castShadow = true; hq.add(hqBody);
-const hqSet = new THREE.Mesh(new THREE.BoxGeometry(28, 14, 18), new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.15, metalness: 0.45 }));
-hqSet.position.y = 55; hqSet.castShadow = true; hq.add(hqSet);
-const hqCrown = new THREE.Mesh(new THREE.BoxGeometry(16, 6, 12), new THREE.MeshStandardMaterial({ color: 0x0a2a6a }));
-hqCrown.position.y = 65; hq.add(hqCrown);
-const hqWin = new THREE.MeshBasicMaterial({ color: 0xffeecc, transparent: true, opacity: 0.55 });
-for (let f = 2; f < 14; f++) {
-  for (let i = -4; i <= 4; i++) {
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.8), hqWin);
-    w.position.set(i*4, f*3.4, 14.1); hq.add(w);
-  }
-}
 const signC = document.createElement('canvas'); signC.width = 1024; signC.height = 256;
 const sctx = signC.getContext('2d'); sctx.fillStyle = '#0d47a1'; sctx.fillRect(0,0,1024,256);
 sctx.fillStyle = '#fff'; sctx.font = 'bold 110px sans-serif'; sctx.textAlign = 'center';
@@ -152,10 +114,9 @@ sign.position.set(0, 42, 14.2); hq.add(sign);
 scene.add(hq);
 const interior = new THREE.Group();
 interior.visible = false;
-const floorMat = new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.7 });
-const mainFloor = new THREE.Mesh(new THREE.PlaneGeometry(36, 24), floorMat);
-mainFloor.rotation.x = -Math.PI/2; mainFloor.position.y = 0.1; mainFloor.receiveShadow = true; interior.add(mainFloor);
-const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8f4ee, roughness: 0.8 });
+const mainFloor = new THREE.Mesh(new THREE.PlaneGeometry(36, 24), new THREE.MeshStandardMaterial({ color: 0xe8e0d0 }));
+mainFloor.rotation.x = -Math.PI/2; mainFloor.position.y = 0.1; interior.add(mainFloor);
+const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8f4ee });
 [[-18,0,0.4,5,24],[18,0,0.4,5,24],[0,-12,36,5,0.4],[0,12,36,5,0.4]].forEach(([x,z,w,h,d]) => {
   const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d||w), wallMat);
   wall.position.set(x, h/2, z); interior.add(wall);
@@ -167,27 +128,15 @@ const officePositions = [
   { name: '陈静', x: 10, z: -4 }
 ];
 officePositions.forEach(off => {
-  const pw = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.5, 6), wallMat);
-  pw.position.set(off.x - 3.5, 1.8, off.z); interior.add(pw);
   const desk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 1.3), new THREE.MeshStandardMaterial({ color: 0x5d4037 }));
-  desk.position.set(off.x, 0.75, off.z + 1); desk.castShadow = true; interior.add(desk);
+  desk.position.set(off.x, 0.75, off.z + 1); interior.add(desk);
   const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.06), new THREE.MeshStandardMaterial({ color: 0x222222 }));
   monitor.position.set(off.x, 1.15, off.z + 0.6); interior.add(monitor);
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4), new THREE.MeshBasicMaterial({ color: 0x4fc3f7 }));
   screen.position.set(off.x, 1.15, off.z + 0.63); interior.add(screen);
   const chair = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.55), new THREE.MeshStandardMaterial({ color: 0x424242 }));
   chair.position.set(off.x, 0.4, off.z + 2); interior.add(chair);
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.3), new THREE.MeshStandardMaterial({ color: 0x6d4c41 }));
-  pot.position.set(off.x + 1.2, 0.2, off.z - 0.5); interior.add(pot);
-  const plant = new THREE.Mesh(new THREE.SphereGeometry(0.35), new THREE.MeshStandardMaterial({ color: 0x2e7d32 }));
-  plant.position.set(off.x + 1.2, 0.55, off.z - 0.5); interior.add(plant);
 });
-const sofa = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.6, 1.2), new THREE.MeshStandardMaterial({ color: 0x5c6bc0 }));
-sofa.position.set(0, 0.4, -8); interior.add(sofa);
-const table = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.8), new THREE.MeshStandardMaterial({ color: 0x3e2723 }));
-table.position.set(0, 0.45, -6.5); interior.add(table);
-const bossDesk = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.1, 1.8), new THREE.MeshStandardMaterial({ color: 0x3e2723 }));
-bossDesk.position.set(0, 0.8, 8); interior.add(bossDesk);
 interior.position.set(0, 0, 0);
 scene.add(interior);
 const otherInteriors = [];
@@ -197,10 +146,6 @@ function createSimpleInterior(x, z) {
   g.userData.enterPos = new THREE.Vector3(x, 0, z + 8);
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), new THREE.MeshStandardMaterial({ color: 0xd0c8b8 }));
   fl.rotation.x = -Math.PI/2; fl.position.y = 0.1; g.add(fl);
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(2, 0.08, 1), new THREE.MeshStandardMaterial({ color: 0x5d4037 }));
-  desk.position.set(0, 0.7, 0); g.add(desk);
-  const mon = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.05), new THREE.MeshStandardMaterial({ color: 0x333 }));
-  mon.position.set(0, 1.05, -0.2); g.add(mon);
   g.position.set(x, 0, z);
   scene.add(g);
   otherInteriors.push(g);
@@ -210,12 +155,10 @@ createSimpleInterior(80, 80);
 createSimpleInterior(-80, 100);
 const cars = [];
 const carColors = [0xc62828, 0x1565c0, 0xf9a825, 0x2e7d32, 0xffffff, 0x212121];
-for (let i = 0; i < 14; i++) {
+for (let i = 0; i < 12; i++) {
   const car = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 4.2), new THREE.MeshStandardMaterial({ color: carColors[i%carColors.length], roughness: 0.2, metalness: 0.55 }));
   body.position.y = 0.55; car.add(body);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 2.1), new THREE.MeshStandardMaterial({ color: 0x111111 }));
-  cabin.position.set(0, 1.1, -0.1); car.add(cabin);
   car.position.set((Math.random()-0.5)*500, 0, (Math.random()-0.5)*500);
   car.userData.occupied = false;
   car.userData.dir = Math.random()>0.5?1:-1;
@@ -301,6 +244,34 @@ let mode = 'walk';
 let currentCar = null;
 let nearby = null;
 let currentInterior = null;
+const AI_URL = 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions';
+const AI_MODEL = 'Qwen2.5-7B-Instruct';
+async function callAI(emp, userMessage) {
+  const system = `你是${emp.userData.name}，思杰公司的员工。你的工作目标是：${emp.userData.goal}。你在上海的公司上班。用自然中文回复老板，简短一点。`;
+  try {
+    statusEl.textContent = 'AI思考中...';
+    const res = await fetch(AI_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: userMessage || '老板你好，有什么事吗？' }
+        ],
+        max_tokens: 150,
+        temperature: 0.7
+      })
+    });
+    if (!res.ok) throw new Error('API error');
+    const data = await res.json();
+    const reply = data.choices?.[0]?.message?.content || '（AI暂时没回复）';
+    return reply.trim();
+  } catch (e) {
+    console.error(e);
+    return '网络或额度问题，先用本地回复：好的老板，我正在处理。';
+  }
+}
 document.getElementById('interact').addEventListener('touchstart', e => {
   e.preventDefault(); e.stopPropagation();
   if (mode === 'interior') {
@@ -353,24 +324,36 @@ document.getElementById('interact').addEventListener('touchstart', e => {
     }
   }
 });
-function showDialog(emp) {
+async function showDialog(emp) {
   nearby = emp;
   dialogEl.innerHTML = `<h3>${emp.userData.name}</h3>
     <p>目标：${emp.userData.goal}</p>
-    <p>${emp.userData.working ? '正在电脑前工作...' : '老板好，有什么吩咐？'}</p>
-    <button onclick="assignTask('完成报告')">安排完成报告</button>
-    <button onclick="assignTask('设计方案')">安排设计方案</button>
-    <button onclick="assignTask('开发功能')">安排开发功能</button>
+    <p id="aiReply">正在连接 AI...</p>
+    <input id="userInput" placeholder="对员工说点什么..." />
+    <button onclick="sendToAI()">发送</button>
+    <button onclick="assignTask('继续工作')">安排继续工作</button>
     <button onclick="closeDialog()">离开</button>`;
   dialogEl.style.display = 'block';
+  const reply = await callAI(emp, '老板好，我来汇报一下进度。');
+  document.getElementById('aiReply').textContent = reply;
+  statusEl.textContent = emp.userData.name + ' · AI回复';
 }
+window.sendToAI = async function() {
+  if (!nearby) return;
+  const input = document.getElementById('userInput');
+  const msg = input.value.trim() || '有什么进展？';
+  input.value = '';
+  document.getElementById('aiReply').textContent = 'AI思考中...';
+  const reply = await callAI(nearby, msg);
+  document.getElementById('aiReply').textContent = reply;
+};
 window.assignTask = function(task) {
   if (!nearby) return;
   nearby.userData.working = true;
   nearby.userData.atComputer = true;
   statusEl.textContent = nearby.userData.name + ' 正在电脑：' + task;
   dialogEl.innerHTML = `<h3>${nearby.userData.name}</h3><p>好的，我去电脑上做「${task}」！</p><button onclick="closeDialog()">好的</button>`;
-  setTimeout(() => { if (nearby) { nearby.userData.working = false; nearby.userData.atComputer = false; statusEl.textContent = nearby.userData.name + ' 完成了'; } }, 8000);
+  setTimeout(() => { if (nearby) { nearby.userData.working = false; nearby.userData.atComputer = false; } }, 8000);
 };
 window.closeDialog = function() { dialogEl.style.display = 'none'; nearby = null; };
 const clock = new THREE.Clock();
@@ -393,8 +376,6 @@ function animate() {
       if (boss.userData.armR) boss.userData.armR.rotation.x = -swing;
       if (boss.userData.legL) boss.userData.legL.rotation.x = -swing * 0.8;
       if (boss.userData.legR) boss.userData.legR.rotation.x = swing * 0.8;
-    } else {
-      ['armL','armR','legL','legR'].forEach(k => { if (boss.userData[k]) boss.userData[k].rotation.x = 0; });
     }
     boss.position.x = Math.max(-400, Math.min(400, boss.position.x));
     boss.position.z = Math.max(-400, Math.min(400, boss.position.z));
@@ -413,11 +394,6 @@ function animate() {
       move.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
       move.multiplyScalar(3.5 * dt);
       boss.position.add(move);
-      if (move.length()>0.01) boss.lookAt(boss.position.clone().add(move));
-      boss.userData.walkPhase += dt * 8;
-      const swing = Math.sin(boss.userData.walkPhase) * 0.35;
-      if (boss.userData.armL) boss.userData.armL.rotation.x = swing;
-      if (boss.userData.armR) boss.userData.armR.rotation.x = -swing;
     }
     if (currentInterior === interior) {
       boss.position.x = Math.max(-16, Math.min(16, boss.position.x));
@@ -448,12 +424,6 @@ function animate() {
         dir.normalize().multiplyScalar(1.5*dt);
         emp.position.add(dir);
         emp.lookAt(emp.position.clone().add(dir));
-        emp.userData.walkPhase += dt * 8;
-        const s = Math.sin(emp.userData.walkPhase) * 0.35;
-        if (emp.userData.armL) emp.userData.armL.rotation.x = s;
-        if (emp.userData.armR) emp.userData.armR.rotation.x = -s;
-        if (emp.userData.legL) emp.userData.legL.rotation.x = -s * 0.7;
-        if (emp.userData.legR) emp.userData.legR.rotation.x = s * 0.7;
       }
     }
     emp.userData.label.lookAt(camera.position);
