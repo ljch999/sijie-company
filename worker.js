@@ -2,7 +2,6 @@ const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
 const LEVERAGE = 2;
-const OPEN_BEFORE_SEC = 999999;
 const MAX_MIN_ORDER = 5;
 
 let contractInfo = {};
@@ -101,9 +100,9 @@ async function runArbitrage(env) {
     if (!balance.ok) return { ok: false, msg: 'balance error' };
 
     const totalUsdt = balance.raw;
-    if (totalUsdt < 3) return { ok: false, msg: 'insufficient balance', total: totalUsdt };
+    if (totalUsdt < 6) return { ok: false, msg: 'insufficient balance', total: totalUsdt };
 
-    const useUsdt = Math.min(totalUsdt / 2, 6);
+    const useUsdt = 5;
 
     const [spotRes, futRes] = await Promise.all([
       fetch(GATE_HOST + PREFIX + '/spot/tickers'),
@@ -132,37 +131,42 @@ async function runArbitrage(env) {
 
     if (candidates.length === 0) return { ok: true, msg: 'no opportunity' };
 
-    const errors = [];
-    for (const best of candidates.slice(0, 2)) {
-      if (useUsdt < 3) continue;
+    const best = candidates[0];
+    const qty = useUsdt / best.spotPrice;
+    const qtyStr = qty.toFixed(2);
+    const futSize = best.dir === 'short_fut' ? -parseFloat(qtyStr) : parseFloat(qtyStr);
+    const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
 
-      const qty = useUsdt / best.spotPrice;
-      const qtyStr = qty.toFixed(2);
-      const futSize = best.dir === 'short_fut' ? -parseFloat(qtyStr) : parseFloat(qtyStr);
-      const spotSide = best.dir === 'short_fut' ? 'buy' : 'sell';
+    // 先设置逐仓模式
+    const modeResult = await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
+      mode: 'ISOLATED',
+      contract: best.pair
+    }));
 
-      const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
-      const spotBody = JSON.stringify({
-        currency_pair: best.pair,
-        side: spotSide,
-        amount: qtyStr,
-        type: 'market',
-        time_in_force: 'ioc',
-        account: 'unified'
-      });
+    const futBody = JSON.stringify({ contract: best.pair, size: futSize, price: '0', tif: 'ioc' });
+    const spotBody = JSON.stringify({
+      currency_pair: best.pair,
+      side: spotSide,
+      amount: qtyStr,
+      type: 'market',
+      time_in_force: 'ioc',
+      account: 'cross_margin'
+    });
 
-      const [futOrder, spotOrder] = await Promise.all([
-        gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
-        gateRequest(env, 'POST', '/spot/orders', spotBody)
-      ]);
+    const [futOrder, spotOrder] = await Promise.all([
+      gateRequest(env, 'POST', '/futures/usdt/orders', futBody),
+      gateRequest(env, 'POST', '/spot/orders', spotBody)
+    ]);
 
-      if (futOrder.id && spotOrder.id) {
-        return { ok: true, msg: 'opened', best, futOrder, spotOrder, used: useUsdt.toFixed(1) };
-      }
-      errors.push({ pair: best.pair, futOrder, spotOrder });
-    }
-
-    return { ok: true, msg: 'tried but failed', errors, balance: totalUsdt };
+    return {
+      ok: true,
+      msg: 'result',
+      best,
+      modeResult,
+      futOrder,
+      spotOrder,
+      used: useUsdt
+    };
   } catch (e) {
     return { ok: false, error: e.message };
   }
