@@ -78,7 +78,7 @@ tr:hover { background: #161b22; }
   <div class="stats">
     <div class="stat"><div class="label">可开仓</div><div class="val green" id="oppCount">0</div></div>
     <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
-    <div class="stat"><div class="label">距离结算</div><div class="val" id="nextSettle">--</div></div>
+    <div class="stat"><div class="label">费率变化倒计时</div><div class="val" id="countdown">--</div></div>
   </div>
   <div class="search-wrap">
     <input type="text" id="search" placeholder="搜索币种..." oninput="render()">
@@ -130,23 +130,24 @@ function toggle() {
   }
 }
 
-function getNextSettle() {
+function getNextFundingChange() {
   const now = new Date();
   const utcHour = now.getUTCHours();
   const nextHours = [0, 8, 16, 24];
   let next = nextHours.find(h => h > utcHour);
   if (next === undefined) next = 24;
-  const settle = new Date(now);
-  settle.setUTCHours(next === 24 ? 0 : next, 0, 0, 0);
-  if (next === 24) settle.setUTCDate(settle.getUTCDate() + 1);
-  const diffMs = settle - now;
-  const mins = Math.max(0, Math.floor(diffMs / 60000));
-  const secs = Math.max(0, Math.floor((diffMs % 60000) / 1000));
-  const hh = String(settle.getHours()).padStart(2, '0');
-  const mm = String(settle.getMinutes()).padStart(2, '0');
-  let text = mins + '分' + secs + '秒';
-  if (mins >= 60) text = Math.floor(mins/60) + '小时' + (mins%60) + '分';
-  return { mins, secs, time: hh + ':' + mm, text, diffMs };
+  const changeTime = new Date(now);
+  changeTime.setUTCHours(next === 24 ? 0 : next, 0, 0, 0);
+  if (next === 24) changeTime.setUTCDate(changeTime.getUTCDate() + 1);
+  const diffMs = changeTime - now;
+  const totalSecs = Math.max(0, Math.floor(diffMs / 1000));
+  const hours = Math.floor(totalSecs / 3600);
+  const mins = Math.floor((totalSecs % 3600) / 60);
+  const secs = totalSecs % 60;
+  let text = '';
+  if (hours > 0) text = hours + '小时' + mins + '分';
+  else text = mins + '分' + secs + '秒';
+  return { totalSecs, hours, mins, secs, text };
 }
 
 async function tryFetch(url) {
@@ -206,15 +207,15 @@ function buildList() {
   const spotMap = {};
   spotData.forEach(t => { if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last); });
 
-  const settle = getNextSettle();
-  const settleEl = document.getElementById('nextSettle');
-  settleEl.textContent = settle.text;
-  if (settle.mins <= 5) {
-    settleEl.className = 'val urgent';
-  } else if (settle.mins <= 15) {
-    settleEl.className = 'val warn';
+  const change = getNextFundingChange();
+  const countEl = document.getElementById('countdown');
+  countEl.textContent = change.text;
+  if (change.totalSecs <= 300) {
+    countEl.className = 'val urgent';
+  } else if (change.totalSecs <= 900) {
+    countEl.className = 'val warn';
   } else {
-    settleEl.className = 'val';
+    countEl.className = 'val';
   }
 
   allList = [];
@@ -240,9 +241,8 @@ function buildList() {
       absRate,
       profit,
       netPct,
-      settleMins: settle.mins,
-      settleTime: settle.time,
-      settleText: settle.text
+      changeText: change.text,
+      changeSecs: change.totalSecs
     });
   });
 
@@ -262,19 +262,19 @@ function render() {
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
   if (filtered.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>'; return; }
 
-  const settle = getNextSettle();
+  const change = getNextFundingChange();
   let timeCls = '';
-  if (settle.mins <= 5) timeCls = 'time-urgent';
-  else if (settle.mins <= 15) timeCls = 'time-warn';
+  if (change.totalSecs <= 300) timeCls = 'time-urgent';
+  else if (change.totalSecs <= 900) timeCls = 'time-warn';
 
-  let html = '<table><thead><tr><th>币种</th><th>费率变化</th><th>资金费率</th><th>利润</th></tr></thead><tbody>';
+  let html = '<table><thead><tr><th>币种</th><th>费率变化倒计时</th><th>资金费率</th><th>利润</th></tr></thead><tbody>';
   filtered.forEach(o => {
     const cls = o.ratePct > 0 ? 'positive' : (o.ratePct < 0 ? 'negative' : '');
     const profitCls = o.profit ? 'profit' : 'no-profit';
     const profitText = o.profit ? '+' + o.netPct.toFixed(3) + '%' : '无';
     html += `<tr>
       <td><strong>${o.symbol}</strong></td>
-      <td class="${timeCls}">${o.settleTime}<br><span style="font-size:0.7rem;">${o.settleText}</span></td>
+      <td class="${timeCls}">${o.changeText}</td>
       <td class="${cls}">${o.ratePct.toFixed(4)}%</td>
       <td class="${profitCls}">${profitText}</td>
     </tr>`;
