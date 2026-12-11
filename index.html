@@ -21,7 +21,7 @@ body { overflow: hidden; background: #000; font-family: system-ui, sans-serif; t
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-<div id="info"><strong>思杰公司</strong> · AI员工</div>
+<div id="info"><strong>思杰公司</strong> · AI员工（多接口切换）</div>
 <div id="status">室外 · 上海</div>
 <div id="joystick"><div id="knob"></div></div>
 <div id="interact">互动</div>
@@ -244,33 +244,64 @@ let mode = 'walk';
 let currentCar = null;
 let nearby = null;
 let currentInterior = null;
-const AI_URL = 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions';
-const AI_MODEL = 'Qwen2.5-7B-Instruct';
+const AI_PROVIDERS = [
+  {
+    name: 'OVHcloud',
+    url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+    model: 'Qwen2.5-7B-Instruct',
+    headers: { 'Content-Type': 'application/json' }
+  },
+  {
+    name: 'Kilo',
+    url: 'https://ai-gateway.kilo.ai/api/v1/chat/completions',
+    model: 'kilo-auto/free',
+    headers: { 'Content-Type': 'application/json' }
+  },
+  {
+    name: 'Pollinations',
+    url: 'https://text.pollinations.ai/openai',
+    model: 'openai',
+    headers: { 'Content-Type': 'application/json' }
+  },
+  {
+    name: 'LLM7',
+    url: 'https://api.llm7.io/v1/chat/completions',
+    model: 'default',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer unused' }
+  }
+];
 async function callAI(emp, userMessage) {
   const system = `你是${emp.userData.name}，思杰公司的员工。你的工作目标是：${emp.userData.goal}。你在上海的公司上班。用自然中文回复老板，简短一点。`;
-  try {
-    statusEl.textContent = 'AI思考中...';
-    const res = await fetch(AI_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: AI_MODEL,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: userMessage || '老板你好，有什么事吗？' }
-        ],
-        max_tokens: 150,
-        temperature: 0.7
-      })
-    });
-    if (!res.ok) throw new Error('API error');
-    const data = await res.json();
-    const reply = data.choices?.[0]?.message?.content || '（AI暂时没回复）';
-    return reply.trim();
-  } catch (e) {
-    console.error(e);
-    return '网络或额度问题，先用本地回复：好的老板，我正在处理。';
+  const messages = [
+    { role: 'system', content: system },
+    { role: 'user', content: userMessage || '老板你好，有什么事吗？' }
+  ];
+  for (const provider of AI_PROVIDERS) {
+    try {
+      statusEl.textContent = `尝试 ${provider.name}...`;
+      const res = await fetch(provider.url, {
+        method: 'POST',
+        headers: provider.headers,
+        body: JSON.stringify({
+          model: provider.model,
+          messages: messages,
+          max_tokens: 150,
+          temperature: 0.7
+        })
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const reply = data.choices?.[0]?.message?.content;
+      if (reply && reply.trim()) {
+        statusEl.textContent = `${emp.userData.name} · ${provider.name}`;
+        return reply.trim();
+      }
+    } catch (e) {
+      console.warn(provider.name, 'failed', e);
+      continue;
+    }
   }
+  return '所有免费接口暂时不可用，本地回复：好的老板，我正在处理。';
 }
 document.getElementById('interact').addEventListener('touchstart', e => {
   e.preventDefault(); e.stopPropagation();
@@ -336,7 +367,6 @@ async function showDialog(emp) {
   dialogEl.style.display = 'block';
   const reply = await callAI(emp, '老板好，我来汇报一下进度。');
   document.getElementById('aiReply').textContent = reply;
-  statusEl.textContent = emp.userData.name + ' · AI回复';
 }
 window.sendToAI = async function() {
   if (!nearby) return;
