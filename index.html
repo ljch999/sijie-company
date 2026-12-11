@@ -3,133 +3,106 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>贺思杰 · Gate 现货永续对冲套利</title>
+<title>贺思杰 · Gate 对冲套利</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background: #0a0e17;
   color: #e6edf3;
-  min-height: 100vh;
 }
 .header {
-  padding: 20px 16px 10px;
-  text-align: center;
+  padding: 16px 16px 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
-.header h1 { font-size: 1.4rem; color: #58a6ff; }
-.header .sub { font-size: 0.85rem; color: #8b949e; margin-top: 4px; }
-.status-bar {
-  text-align: center;
-  padding: 8px;
-  font-size: 0.9rem;
-  color: #8b949e;
-}
-.status-bar.running { color: #3fb950; }
-.big-btn-wrap {
-  padding: 20px 16px;
-  text-align: center;
-}
-.big-btn {
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
+.header h1 { font-size: 1.25rem; color: #58a6ff; }
+.header .sub { font-size: 0.8rem; color: #8b949e; }
+.btn {
+  padding: 10px 22px;
+  border-radius: 8px;
   border: none;
-  font-size: 1.6rem;
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
-  box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+  min-width: 90px;
 }
-.big-btn.off {
-  background: #21262d;
-  color: #8b949e;
-  border: 3px solid #30363d;
-}
-.big-btn.on {
-  background: linear-gradient(145deg, #238636, #1a7f37);
-  color: white;
-  border: 3px solid #3fb950;
-  box-shadow: 0 0 40px rgba(63,185,80,0.4);
-}
-.big-btn:active { transform: scale(0.97); }
-.info {
-  margin: 10px 16px;
-  background: #161b22;
-  border: 1px solid #30363d;
-  border-radius: 12px;
-  padding: 16px;
-  font-size: 0.9rem;
-  line-height: 1.6;
-}
-.info strong { color: #58a6ff; }
+.btn.off { background: #21262d; color: #8b949e; border: 1px solid #30363d; }
+.btn.on { background: #238636; color: white; }
+.status { font-size: 0.85rem; color: #8b949e; padding: 0 16px 8px; }
+.status.running { color: #3fb950; }
 .stats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  padding: 12px 16px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 8px 16px;
 }
 .stat {
   background: #161b22;
   border: 1px solid #30363d;
-  border-radius: 10px;
-  padding: 12px;
+  border-radius: 8px;
+  padding: 10px;
   text-align: center;
 }
-.stat .label { font-size: 0.75rem; color: #8b949e; }
-.stat .val { font-size: 1.3rem; font-weight: 700; margin-top: 4px; }
+.stat .label { font-size: 0.72rem; color: #8b949e; }
+.stat .val { font-size: 1.1rem; font-weight: 700; margin-top: 2px; }
 .stat .val.green { color: #3fb950; }
-.list-wrap {
-  padding: 0 16px 30px;
-}
-.list-title {
+.search-wrap { padding: 8px 16px; }
+.search-wrap input {
+  width: 100%;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  color: white;
+  padding: 10px 12px;
+  border-radius: 8px;
   font-size: 0.95rem;
-  margin-bottom: 8px;
-  color: #c9d1d9;
 }
-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid #21262d; }
-th { color: #8b949e; font-weight: 600; }
-.positive { color: #3fb950; }
-.negative { color: #f85149; }
+.list-wrap { padding: 0 12px 40px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+th, td { padding: 8px 5px; text-align: left; border-bottom: 1px solid #21262d; }
+th { color: #8b949e; font-weight: 600; position: sticky; top: 0; background: #0a0e17; }
+tr:hover { background: #161b22; }
+.positive { color: #3fb950; font-weight: 600; }
+.negative { color: #f85149; font-weight: 600; }
+.dir { font-size: 0.72rem; color: #8b949e; }
 .footer {
   text-align: center;
   padding: 16px;
   color: #6e7681;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
 }
 </style>
 </head>
 <body>
 <div class="header">
-  <h1>贺思杰 · Gate 对冲套利</h1>
-  <div class="sub">现货 + 永续合约 · 仅监控</div>
+  <div>
+    <h1>贺思杰 · Gate 对冲套利</h1>
+    <div class="sub">现货+永续 · 全部币种</div>
+  </div>
+  <button class="btn off" id="mainBtn" onclick="toggle()">开启</button>
 </div>
 
-<div class="status-bar" id="statusBar">未开启</div>
-
-<div class="big-btn-wrap">
-  <button class="big-btn off" id="mainBtn" onclick="toggle()">开启</button>
-</div>
-
-<div class="info">
-  <strong>策略：</strong>现货与永续对冲，吃资金费，保持市场中性。<br>
-  资金费率 &gt; 0 → 空永续 + 多现货<br>
-  资金费率 &lt; 0 → 多永续 + 空现货<br>
-  <span style="color:#8b949e;font-size:0.8rem;">仅监控公开行情，不连接真实账户，不下单。</span>
-</div>
+<div class="status" id="statusBar">未开启 · 点按钮开始监控</div>
 
 <div class="stats" id="stats" style="display:none;">
+  <div class="stat"><div class="label">监控对数</div><div class="val" id="totalPairs">--</div></div>
   <div class="stat"><div class="label">机会数</div><div class="val green" id="oppCount">0</div></div>
   <div class="stat"><div class="label">最高年化</div><div class="val green" id="maxApr">--</div></div>
 </div>
 
+<div class="search-wrap" id="searchWrap" style="display:none;">
+  <input type="text" id="search" placeholder="搜索币种（如 BTC、ETH）..." oninput="render()">
+</div>
+
 <div class="list-wrap" id="listWrap" style="display:none;">
-  <div class="list-title">当前机会（按 |资金费率| 排序）</div>
   <div id="tableContainer">加载中...</div>
 </div>
 
 <div class="footer">
-  数据来源 Gate.io 公开 API · 仅供学习研究
+  Gate.io 公开 API · 仅监控不下单 · 不连接真实账户
 </div>
 
 <script>
@@ -140,30 +113,31 @@ let running = false;
 let timer = null;
 let spotData = [];
 let futuresData = [];
+let allList = [];
 
 function toggle() {
   running = !running;
   const btn = document.getElementById('mainBtn');
   const bar = document.getElementById('statusBar');
-  const stats = document.getElementById('stats');
-  const list = document.getElementById('listWrap');
 
   if (running) {
     btn.textContent = '关闭';
-    btn.className = 'big-btn on';
-    bar.textContent = '运行中 · 监控对冲机会';
-    bar.className = 'status-bar running';
-    stats.style.display = 'grid';
-    list.style.display = 'block';
+    btn.className = 'btn on';
+    bar.textContent = '运行中 · 正在监控 Gate 全部币种';
+    bar.className = 'status running';
+    document.getElementById('stats').style.display = 'grid';
+    document.getElementById('searchWrap').style.display = 'block';
+    document.getElementById('listWrap').style.display = 'block';
     fetchData();
-    timer = setInterval(fetchData, 3000);
+    timer = setInterval(fetchData, 4000);
   } else {
     btn.textContent = '开启';
-    btn.className = 'big-btn off';
+    btn.className = 'btn off';
     bar.textContent = '已停止';
-    bar.className = 'status-bar';
-    stats.style.display = 'none';
-    list.style.display = 'none';
+    bar.className = 'status';
+    document.getElementById('stats').style.display = 'none';
+    document.getElementById('searchWrap').style.display = 'none';
+    document.getElementById('listWrap').style.display = 'none';
     clearInterval(timer);
   }
 }
@@ -178,25 +152,26 @@ async function fetchData() {
     if (!spotRes.ok || !futRes.ok) throw new Error();
     spotData = await spotRes.json();
     futuresData = await futRes.json();
+    buildList();
     render();
   } catch (e) {
     document.getElementById('statusBar').textContent = '运行中 · 数据拉取失败';
   }
 }
 
-function render() {
+function buildList() {
   const spotMap = {};
   spotData.forEach(t => {
     if (t.currency_pair && t.last) spotMap[t.currency_pair] = parseFloat(t.last);
   });
 
-  const list = [];
+  allList = [];
   futuresData.forEach(f => {
     if (!f.contract || !f.last || f.funding_rate === undefined) return;
     const pair = f.contract;
     if (!spotMap[pair]) return;
     const rate = parseFloat(f.funding_rate);
-    if (Math.abs(rate) < 0.0001) return;
+    if (Math.abs(rate) < 0.00005) return;
 
     const spot = spotMap[pair];
     const fut = parseFloat(f.last);
@@ -205,34 +180,53 @@ function render() {
     const apr = ratePct * 3 * 365;
     const dir = rate > 0 ? '空永续+多现货' : '多永续+空现货';
 
-    list.push({ pair, spot, fut, basis, ratePct, apr, dir, absRate: Math.abs(rate) });
+    allList.push({
+      pair,
+      symbol: pair.replace('_USDT',''),
+      spot,
+      fut,
+      basis,
+      ratePct,
+      apr,
+      dir,
+      absRate: Math.abs(rate)
+    });
   });
 
-  list.sort((a, b) => b.absRate - a.absRate);
-  const top = list.slice(0, 40);
-
-  document.getElementById('oppCount').textContent = top.length;
-  if (top.length) {
-    const max = top[0];
-    document.getElementById('maxApr').textContent = Math.abs(max.apr).toFixed(1) + '%';
+  allList.sort((a, b) => b.absRate - a.absRate);
+  document.getElementById('totalPairs').textContent = allList.length;
+  document.getElementById('oppCount').textContent = allList.length;
+  if (allList.length) {
+    document.getElementById('maxApr').textContent = Math.abs(allList[0].apr).toFixed(1) + '%';
   }
+}
 
-  if (top.length === 0) {
-    document.getElementById('tableContainer').innerHTML = '<p style="color:#8b949e;padding:12px;">暂无明显机会</p>';
+function render() {
+  const q = (document.getElementById('search').value || '').toUpperCase().trim();
+  const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
+  const show = filtered.slice(0, 120);
+
+  if (show.length === 0) {
+    document.getElementById('tableContainer').innerHTML = '<p style="color:#8b949e;padding:16px;text-align:center;">暂无数据</p>';
     return;
   }
 
-  let html = '<table><thead><tr><th>对</th><th>费率%</th><th>年化%</th><th>方向</th></tr></thead><tbody>';
-  top.forEach(o => {
+  let html = '<table><thead><tr><th>币种</th><th>费率%</th><th>年化%</th><th>基差%</th><th>方向</th></tr></thead><tbody>';
+  show.forEach(o => {
     const cls = o.ratePct > 0 ? 'positive' : 'negative';
+    const basisCls = o.basis > 0 ? 'positive' : 'negative';
     html += `<tr>
-      <td>${o.pair.replace('_USDT','')}</td>
+      <td><strong>${o.symbol}</strong></td>
       <td class="${cls}">${o.ratePct.toFixed(4)}</td>
       <td class="${cls}">${o.apr.toFixed(1)}</td>
-      <td style="font-size:0.75rem;">${o.dir}</td>
+      <td class="${basisCls}">${o.basis.toFixed(2)}</td>
+      <td class="dir">${o.dir}</td>
     </tr>`;
   });
   html += '</tbody></table>';
+  if (filtered.length > 120) {
+    html += `<p style="text-align:center;color:#6e7681;padding:8px;font-size:0.75rem;">显示前 120 条，共 ${filtered.length} 条，可搜索缩小范围</p>`;
+  }
   document.getElementById('tableContainer').innerHTML = html;
 }
 </script>
