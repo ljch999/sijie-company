@@ -6,14 +6,13 @@ const OPEN_BEFORE_SEC = 90;
 const MAX_MIN_ORDER = 5;
 
 let contractInfo = {};
-let memEnabled = false;
+let memEnabled = true;
 let memStartBalance = null;
 let memPositions = {};
 
 export default {
   async scheduled(event, env, ctx) {
-    const enabled = await getEnabled(env);
-    if (enabled) ctx.waitUntil(runArbitrage(env));
+    ctx.waitUntil(runArbitrage(env));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -21,41 +20,13 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' } });
     }
-    if (url.pathname === '/debug') {
-      let kvTest = null;
-      if (env.STATE) {
-        try {
-          await env.STATE.put('test', 'ok');
-          kvTest = await env.STATE.get('test');
-        } catch (e) { kvTest = e.message; }
-      }
-      return new Response(JSON.stringify({
-        hasState: !!env.STATE,
-        kvTest,
-        keys: Object.keys(env).filter(k => !k.startsWith('GATE'))
-      }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
-    }
-    if (url.pathname === '/toggle') {
-      const on = url.searchParams.get('on') === '1';
-      const result = await setEnabled(env, on);
-      if (on) {
-        const b = await getBalance(env);
-        if (b.ok) await setStartBalance(env, b.total);
-      }
-      return new Response(JSON.stringify({ ok: true, enabled: on, result }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
-    }
     if (url.pathname === '/status') {
-      const enabled = await getEnabled(env);
       const positions = await getPositions(env);
-      return new Response(JSON.stringify({ enabled, positions: Object.keys(positions), hasKV: !!env.STATE }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+      return new Response(JSON.stringify({ enabled: true, positions: Object.keys(positions) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/balance') {
       try {
         const balance = await getBalance(env);
-        const start = await getStartBalance(env);
-        if (balance.ok && start) {
-          balance.pnl = (parseFloat(balance.total) - parseFloat(start)).toFixed(1);
-        }
         return new Response(JSON.stringify(balance), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       } catch (e) {
         return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
@@ -71,47 +42,12 @@ export default {
       }
     }
     if (url.pathname === '/run') {
-      const enabled = await getEnabled(env);
-      if (!enabled) return new Response(JSON.stringify({ ok: false, msg: 'disabled', hasKV: !!env.STATE }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       const result = await runArbitrage(env);
       return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     return new Response('ok');
   }
 };
-
-async function getEnabled(env) {
-  if (env.STATE) {
-    try { return (await env.STATE.get('enabled')) === '1'; } catch { return memEnabled; }
-  }
-  return memEnabled;
-}
-
-async function setEnabled(env, on) {
-  memEnabled = on;
-  if (env.STATE) {
-    try {
-      await env.STATE.put('enabled', on ? '1' : '0');
-      const check = await env.STATE.get('enabled');
-      return { wrote: true, check };
-    } catch (e) { return { wrote: false, error: e.message }; }
-  }
-  return { wrote: false, reason: 'no kv' };
-}
-
-async function getStartBalance(env) {
-  if (env.STATE) {
-    try { return await env.STATE.get('startBalance'); } catch { return memStartBalance; }
-  }
-  return memStartBalance;
-}
-
-async function setStartBalance(env, val) {
-  memStartBalance = val;
-  if (env.STATE) {
-    try { await env.STATE.put('startBalance', val); } catch {}
-  }
-}
 
 async function getPositions(env) {
   if (env.STATE) {
