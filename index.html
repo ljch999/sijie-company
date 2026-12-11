@@ -59,9 +59,8 @@ tr:hover { background: #161b22; }
     <button class="big-btn off" id="mainBtn" onclick="toggle()">开启</button>
     <div class="status-text" id="statusText">关闭（仅监控）</div>
     <div class="info-box">
-      <strong>排名优先级：</strong><br>
-      1. 离结算时间近<br>
-      2. 资金费率高<br><br>
+      <strong>开仓优先级：</strong><br>
+      利润最高的优先开仓<br><br>
       <strong>开仓条件：</strong>扣掉成本后有利润<br>
       <strong>成本：</strong>约 0.10%（50% 手续费减免）<br>
       <div class="warn">⚠ 仅监控，真实下单需要 API Key</div>
@@ -246,10 +245,8 @@ function buildList() {
     });
   });
 
-  allList.sort((a, b) => {
-    if (a.profit !== b.profit) return a.profit ? -1 : 1;
-    return b.absRate - a.absRate;
-  });
+  // 排名：利润最高的优先
+  allList.sort((a, b) => b.netPct - a.netPct);
 
   const profitable = allList.filter(o => o.profit).length;
   document.getElementById('totalPairs').textContent = allList.length;
