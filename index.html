@@ -12,10 +12,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 .control-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100vh - 70px); padding: 20px; text-align: center; }
 .control-page h1 { font-size: 1.6rem; color: #58a6ff; margin-bottom: 8px; }
 .control-page .sub { color: #8b949e; margin-bottom: 16px; font-size: 0.9rem; }
-.balance-box { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 16px 24px; margin-bottom: 24px; }
-.balance-box .label { font-size: 0.75rem; color: #8b949e; }
-.balance-box .amount { font-size: 1.8rem; font-weight: 700; color: #3fb950; margin-top: 4px; }
-.balance-box .detail { font-size: 0.75rem; color: #8b949e; margin-top: 6px; }
+.balance-row { display: flex; gap: 12px; margin-bottom: 24px; }
+.balance-box { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 14px 20px; min-width: 140px; }
+.balance-box .label { font-size: 0.7rem; color: #8b949e; }
+.balance-box .amount { font-size: 1.4rem; font-weight: 700; margin-top: 4px; }
+.balance-box .amount.green { color: #3fb950; }
+.balance-box .amount.red { color: #f85149; }
+.balance-box .detail { font-size: 0.7rem; color: #8b949e; margin-top: 4px; }
 .big-btn { width: 150px; height: 150px; border-radius: 50%; border: none; font-size: 1.3rem; font-weight: 700; cursor: pointer; }
 .big-btn.off { background: #21262d; color: #8b949e; border: 4px solid #30363d; }
 .big-btn.on { background: linear-gradient(145deg, #da3633, #b62324); color: white; border: 4px solid #f85149; box-shadow: 0 0 30px rgba(248,81,73,0.4); }
@@ -60,10 +63,17 @@ tr:hover { background: #161b22; }
   <div class="control-page">
     <h1>佳成套利</h1>
     <div class="sub">现货 + 永续对冲</div>
-    <div class="balance-box">
-      <div class="label">账户总资金</div>
-      <div class="amount" id="totalBalance">--</div>
-      <div class="detail" id="balanceDetail">现货 -- | 永续 --</div>
+    <div class="balance-row">
+      <div class="balance-box">
+        <div class="label">账户总资金</div>
+        <div class="amount green" id="totalBalance">--</div>
+        <div class="detail" id="balanceDetail">现货 -- | 永续 --</div>
+      </div>
+      <div class="balance-box">
+        <div class="label">盈亏</div>
+        <div class="amount" id="pnlAmount">--</div>
+        <div class="detail">开启后累计</div>
+      </div>
     </div>
     <button class="big-btn off" id="mainBtn" onclick="toggle()">开启</button>
     <div class="status-text" id="statusText">关闭（仅监控）</div>
@@ -160,8 +170,14 @@ async function loadBalance() {
     const res = await fetch(WORKER + '/balance');
     const data = await res.json();
     if (data.ok) {
-      document.getElementById('totalBalance').textContent = data.total + ' USDT';
+      document.getElementById('totalBalance').textContent = data.total;
       document.getElementById('balanceDetail').textContent = '现货 ' + data.spot + ' | 永续 ' + data.fut;
+      const pnlEl = document.getElementById('pnlAmount');
+      if (data.pnl !== undefined) {
+        const pnl = parseFloat(data.pnl);
+        pnlEl.textContent = (pnl >= 0 ? '+' : '') + data.pnl;
+        pnlEl.className = 'amount ' + (pnl >= 0 ? 'green' : 'red');
+      }
     }
   } catch (e) {}
 }
@@ -290,7 +306,7 @@ loadStatus();
 loadBalance();
 fetchData();
 setInterval(fetchData, 2000);
-setInterval(loadBalance, 30000);
+setInterval(loadBalance, 10000);
 </script>
 </body>
 </html>

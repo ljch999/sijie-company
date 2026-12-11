@@ -7,6 +7,7 @@ const OPEN_BEFORE_SEC = 90;
 
 let tradingEnabled = false;
 let openedPositions = {};
+let startBalance = null;
 
 export default {
   async scheduled(event, env, ctx) {
@@ -20,6 +21,10 @@ export default {
     }
     if (url.pathname === '/toggle') {
       tradingEnabled = url.searchParams.get('on') === '1';
+      if (tradingEnabled && !startBalance) {
+        const b = await getBalance(env);
+        if (b.ok) startBalance = parseFloat(b.total);
+      }
       return new Response(JSON.stringify({ ok: true, enabled: tradingEnabled }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.pathname === '/status') {
@@ -27,6 +32,9 @@ export default {
     }
     if (url.pathname === '/balance') {
       const balance = await getBalance(env);
+      if (balance.ok && startBalance) {
+        balance.pnl = (parseFloat(balance.total) - startBalance).toFixed(2);
+      }
       return new Response(JSON.stringify(balance), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
     }
     if (target) {
