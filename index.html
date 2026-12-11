@@ -226,9 +226,9 @@ document.body.addEventListener('touchmove', e => {
   for (const t of e.changedTouches) {
     if (t.identifier === joyTouchId) updateJoy(t);
     else if (t.identifier === lookTouchId) {
-      // Horizontal: yaw, Vertical: pitch (up/down look) - more sensitive
       yaw -= (t.clientX - lastLookX) * 0.006;
-      pitch -= (t.clientY - lastLookY) * 0.005;
+      // Inverted vertical: swipe up = look down, swipe down = look up
+      pitch += (t.clientY - lastLookY) * 0.005;
       pitch = Math.max(-0.6, Math.min(1.0, pitch));
       lastLookX = t.clientX; lastLookY = t.clientY;
     }
@@ -277,7 +277,6 @@ function animate() {
   }
   boss.position.x = Math.max(-320, Math.min(320, boss.position.x));
   boss.position.z = Math.max(-320, Math.min(320, boss.position.z));
-  // Camera offset uses both yaw and pitch for full look
   const offset = new THREE.Vector3(
     Math.sin(yaw) * Math.cos(pitch) * camDist,
     5 + Math.sin(pitch) * 8,
