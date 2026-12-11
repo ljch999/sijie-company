@@ -2,12 +2,10 @@ const GATE_HOST = 'https://api.gateio.ws';
 const PREFIX = '/api/v4';
 const COST_PCT = 0.10;
 const LEVERAGE = 2;
-const OPEN_BEFORE_SEC = 90;
+const OPEN_BEFORE_SEC = 999999;
 const MAX_MIN_ORDER = 5;
 
 let contractInfo = {};
-let memEnabled = true;
-let memStartBalance = null;
 let memPositions = {};
 
 export default {
@@ -144,50 +142,23 @@ function getMinOrderValue(pair, price) {
   return info.sizeMin * info.quanto * price;
 }
 
-async function closePositions(env) {
-  const positions = await getPositions(env);
-  const results = [];
-  for (const pair of Object.keys(positions)) {
-    const pos = positions[pair];
-    const futClose = await gateRequest(env, 'POST', '/futures/usdt/orders', JSON.stringify({
-      contract: pair, size: -pos.futSize, price: '0', tif: 'ioc', reduce_only: true
-    }));
-    const spotClose = await gateRequest(env, 'POST', '/spot/orders', JSON.stringify({
-      currency_pair: pair, side: pos.spotSide === 'buy' ? 'sell' : 'buy', amount: pos.qty, type: 'market', account: 'unified'
-    }));
-    results.push({ pair, futClose, spotClose });
-    delete positions[pair];
-  }
-  await savePositions(env, positions);
-  return results;
-}
-
 async function runArbitrage(env) {
   if (!env.GATE_API_KEY || !env.GATE_API_SECRET) return { ok: false, msg: 'no key' };
   const secsToSettle = getSecondsToSettle();
   const positions = await getPositions(env);
 
-  if (secsToSettle > 3600 && Object.keys(positions).length > 0) {
-    const closed = await closePositions(env);
-    return { ok: true, msg: 'closed', closed };
-  }
-
-  if (secsToSettle > OPEN_BEFORE_SEC) {
-    return { ok: true, msg: 'waiting', secsToSettle };
-  }
-
   if (Object.keys(positions).length > 0) {
-    return { ok: true, msg: 'already opened', secsToSettle };
+    return { ok: true, msg: 'already opened', secsToSettle, positions: Object.keys(positions) };
   }
 
   try {
     await loadContractInfo();
 
     const balance = await getBalance(env);
-    if (!balance.ok) return { ok: false, msg: 'balance error' };
+    if (!balance.ok) return { ok: false, msg: 'balance error', detail: balance };
 
     const totalUsdt = parseFloat(balance.total);
-    if (totalUsdt < 1) return { ok: false, msg: 'insufficient balance' };
+    if (totalUsdt < 1) return { ok: false, msg: 'insufficient balance', total: totalUsdt };
 
     const useUsdt = totalUsdt / 2;
 
@@ -219,13 +190,12 @@ async function runArbitrage(env) {
 
     if (candidates.length === 0) return { ok: true, msg: 'no opportunity', secsToSettle };
 
-    for (const best of candidates) {
-      if (useUsdt < best.minOrder) continue;
-
-      await gateRequest(env, 'POST', '/futures/usdt/positions/cross_mode', JSON.stringify({
-        mode: 'ISOLATED',
-        contract: best.pair
-      }));
+    const errors = [];
+    for (const best of candidates.slice(0, 5)) {
+      if (useUsdt < best.minOrder) {
+        errors.push({ pair: best.pair, reason: 'min order too high', minOrder: best.minOrder });
+        continue;
+      }
 
       const qty = useUsdt / best.spotPrice;
       const qtyStr = qty.toFixed(2);
@@ -243,11 +213,12 @@ async function runArbitrage(env) {
       if (futOrder.id && spotOrder.id) {
         positions[best.pair] = { futSize, spotSide, qty: qtyStr };
         await savePositions(env, positions);
-        return { ok: true, msg: 'opened', best, futOrder, spotOrder, secsToSettle, used: useUsdt.toFixed(1) };
+        return { ok: true, msg: 'opened', best, futOrder, spotOrder, used: useUsdt.toFixed(1) };
       }
+      errors.push({ pair: best.pair, futOrder, spotOrder });
     }
 
-    return { ok: true, msg: 'no affordable opportunity', secsToSettle, tried: candidates.length };
+    return { ok: true, msg: 'tried but failed', errors, candidates: candidates.length };
   } catch (e) {
     return { ok: false, error: e.message };
   }
