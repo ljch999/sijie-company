@@ -81,7 +81,7 @@ tr:hover { background: #161b22; }
       <strong>开仓优先级：</strong>利润最高的优先<br><br>
       <strong>杠杆：</strong>2 倍全仓<br>
       <strong>分配：</strong>现货 2/3，永续保证金 1/3<br>
-      <strong>币种：</strong>只做最低下单 5U 以下<br>
+      <strong>币种：</strong>只做当前资金能开的<br>
       <strong>开仓：</strong>结算前 3 分钟<br>
       <strong>平仓：</strong>结算后立刻平<br>
       <div class="warn">⚠ 盈利自动复投</div>
@@ -129,6 +129,7 @@ let allList = [];
 let lastSuccess = 0;
 let fetching = false;
 let startBalance = null;
+let currentBalance = 0;
 
 function showPage(name) {
   document.getElementById('pageControl').classList.toggle('active', name === 'control');
@@ -177,6 +178,7 @@ async function loadBalance() {
     const data = await res.json();
     const total = parseFloat(data.total || data.usdt || 0);
     if (total > 0) {
+      currentBalance = total;
       document.getElementById('totalBalance').textContent = total.toFixed(1);
       document.getElementById('balanceDetail').textContent = '统一账户';
       if (startBalance === null) startBalance = total;
@@ -289,6 +291,8 @@ function buildList() {
   else if (change.totalSecs <= 900) countEl.className = 'val warn';
   else countEl.className = 'val';
 
+  const spotUsdt = currentBalance * 2 / 3;
+
   allList = [];
   futuresData.forEach(f => {
     if (!f.contract || !f.last || f.funding_rate == null) return;
@@ -301,11 +305,12 @@ function buildList() {
     if (isNaN(spot) || isNaN(fut) || spot <= 0) return;
     const minOrder = getMinOrder(pair, fut);
     if (minOrder > MAX_MIN_ORDER) return;
+    if (minOrder > spotUsdt) return;
     const ratePct = rate * 100;
     const absRate = Math.abs(ratePct);
     const profit = absRate > COST_PCT;
     const netPct = absRate - COST_PCT;
-    allList.push({ pair, symbol: pair.replace('_USDT',''), ratePct, absRate, profit, netPct, changeText: change.text, changeSecs: change.totalSecs });
+    allList.push({ pair, symbol: pair.replace('_USDT',''), ratePct, absRate, profit, netPct, minOrder, changeText: change.text, changeSecs: change.totalSecs });
   });
   allList.sort((a, b) => b.netPct - a.netPct);
   document.getElementById('totalPairs').textContent = allList.length;
@@ -313,7 +318,7 @@ function buildList() {
 }
 
 function render() {
-  if (allList.length === 0) return;
+  if (allList.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">没有可开的币种</p>'; return; }
   const q = (document.getElementById('search').value || '').toUpperCase().trim();
   const filtered = q ? allList.filter(o => o.symbol.includes(q) || o.pair.includes(q)) : allList;
   if (filtered.length === 0) { document.getElementById('tableContainer').innerHTML = '<p class="empty">无匹配</p>'; return; }
