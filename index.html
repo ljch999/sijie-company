@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>思杰公司 · 贺思杰</title>
+<title>思杰公司 · 大世界</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body { overflow: hidden; background: #111; font-family: system-ui, sans-serif; touch-action: none; }
@@ -21,7 +21,7 @@ body { overflow: hidden; background: #111; font-family: system-ui, sans-serif; t
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-<div id="info"><strong>思杰公司</strong> · 双手版</div>
+<div id="info"><strong>思杰公司</strong> · 大世界</div>
 <div id="status">正常运营</div>
 <div id="joystick"><div id="knob"></div></div>
 <div id="interact">互动</div>
@@ -29,197 +29,174 @@ body { overflow: hidden; background: #111; font-family: system-ui, sans-serif; t
 <script>
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 20, 55);
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 100);
+scene.fog = new THREE.Fog(0x87ceeb, 60, 220);
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 400);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
-scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-const sun = new THREE.DirectionalLight(0xffffff, 0.85);
-sun.position.set(10, 18, 8);
+scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(40, 80, 30);
 sun.castShadow = true;
-sun.shadow.mapSize.width = 1024;
-sun.shadow.mapSize.height = 1024;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -120; sun.shadow.camera.right = 120;
+sun.shadow.camera.top = 120; sun.shadow.camera.bottom = -120;
 scene.add(sun);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 28), new THREE.MeshStandardMaterial({ color: 0xd0d0d0, roughness: 0.8 }));
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
-function addWall(x, y, z, w, h, d, color = 0xf0f0f0) {
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
-  wall.position.set(x, y, z); wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x4a7c59, roughness: 0.9 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.8 });
+function addRoad(x, z, w, l) {
+  const r = new THREE.Mesh(new THREE.PlaneGeometry(w, l), roadMat);
+  r.rotation.x = -Math.PI / 2; r.position.set(x, 0.02, z); r.receiveShadow = true; scene.add(r);
 }
-addWall(0, 2, -13, 28, 4, 0.25);
-addWall(-13.85, 2, 0, 0.25, 4, 26);
-addWall(13.85, 2, 0, 0.25, 4, 26);
-addWall(0, 2, 13, 28, 4, 0.25);
-addWall(-4.5, 1.5, 0, 0.15, 3, 10, 0xe0e0e0);
-addWall(4.5, 1.5, -3, 7, 3, 0.15, 0xe0e0e0);
-function addDesk(x, z) {
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.07, 0.9), new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.5 }));
-  desk.position.set(x, 0.75, z); desk.castShadow = true; scene.add(desk);
-  const mon = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.04), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x0088ff, emissiveIntensity: 0.5 }));
-  mon.position.set(x, 1.08, z - 0.15); scene.add(mon);
+for (let i = -200; i <= 200; i += 40) {
+  addRoad(i, 0, 8, 400);
+  addRoad(0, i, 400, 8);
 }
-addDesk(-7, -5); addDesk(-7, 2); addDesk(7, -5); addDesk(1, 5); addDesk(-1, 5);
+const colors = [0xe0e0e0, 0xd0d0d0, 0xc8b89a, 0xb0c4de, 0xf5deb3, 0xdcdcdc];
+function addBuilding(x, z, w, d, h) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: colors[Math.floor(Math.random()*colors.length)], roughness: 0.7 }));
+  b.position.set(x, h/2, z); b.castShadow = true; b.receiveShadow = true; scene.add(b);
+  for (let wy = 1.5; wy < h-1; wy += 2.2) {
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.8), new THREE.MeshBasicMaterial({ color: 0x88ccff, transparent: true, opacity: 0.7 }));
+    win.position.set(x, wy, z + d/2 + 0.01); scene.add(win);
+  }
+}
+for (let bx = -180; bx <= 180; bx += 40) {
+  for (let bz = -180; bz <= 180; bz += 40) {
+    if (Math.abs(bx) < 30 && Math.abs(bz) < 30) continue;
+    const bw = 8 + Math.random()*10; const bd = 8 + Math.random()*10; const bh = 6 + Math.random()*25;
+    addBuilding(bx + (Math.random()-0.5)*8, bz + (Math.random()-0.5)*8, bw, bd, bh);
+  }
+}
+const company = new THREE.Mesh(new THREE.BoxGeometry(22, 18, 16), new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.4 }));
+company.position.set(0, 9, 0); company.castShadow = true; scene.add(company);
 const signC = document.createElement('canvas'); signC.width = 1024; signC.height = 256;
-const sctx = signC.getContext('2d'); sctx.fillStyle = '#1565c0'; sctx.fillRect(0, 0, 1024, 256);
-sctx.fillStyle = 'white'; sctx.font = 'bold 100px sans-serif'; sctx.textAlign = 'center'; sctx.fillText('思杰公司', 512, 160);
-const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(signC) }));
-sign.position.set(0, 3.5, -12.85); scene.add(sign);
+const sctx = signC.getContext('2d'); sctx.fillStyle = '#0d47a1'; sctx.fillRect(0,0,1024,256);
+sctx.fillStyle = 'white'; sctx.font = 'bold 90px sans-serif'; sctx.textAlign = 'center'; sctx.fillText('思杰公司', 512, 150);
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(signC) }));
+sign.position.set(0, 16, 8.1); scene.add(sign);
+const carColors = [0xff0000, 0x0000ff, 0xffff00, 0x00ff00, 0xffffff];
+const cars = [];
+for (let i = 0; i < 12; i++) {
+  const car = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 3.5), new THREE.MeshStandardMaterial({ color: carColors[i%5] }));
+  body.position.y = 0.5; car.add(body);
+  car.position.set((Math.random()-0.5)*300, 0, (Math.random()-0.5)*300);
+  car.userData.speed = 3 + Math.random()*4; car.userData.dir = Math.random() > 0.5 ? 1 : -1;
+  cars.push(car); scene.add(car);
+}
 function createCharacter(name, color, x, z) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.userData = { name, working: false };
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.05, 0.32), new THREE.MeshStandardMaterial({ color, roughness: 0.4 }));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.05, 0.32), new THREE.MeshStandardMaterial({ color }));
   body.position.y = 1.0; body.castShadow = true; g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 20, 20), new THREE.MeshStandardMaterial({ color: 0xffdbac, roughness: 0.5 }));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 16), new THREE.MeshStandardMaterial({ color: 0xffdbac }));
   head.position.y = 1.75; head.castShadow = true; g.add(head);
-  const lc = document.createElement('canvas'); lc.width = 512; lc.height = 128;
-  const lctx = lc.getContext('2d'); lctx.fillStyle = 'rgba(0,0,0,0.75)'; lctx.fillRect(0, 0, 512, 128);
-  lctx.fillStyle = 'white'; lctx.font = 'bold 48px sans-serif'; lctx.textAlign = 'center'; lctx.fillText(name, 256, 80);
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lc), transparent: true }));
-  label.position.y = 2.3; g.add(label); g.userData.label = label; scene.add(g); return g;
+  const lc = document.createElement('canvas'); lc.width = 256; lc.height = 64;
+  const lctx = lc.getContext('2d'); lctx.fillStyle = 'rgba(0,0,0,0.7)'; lctx.fillRect(0,0,256,64);
+  lctx.fillStyle = 'white'; lctx.font = 'bold 24px sans-serif'; lctx.textAlign = 'center'; lctx.fillText(name, 128, 40);
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lc), transparent: true }));
+  label.position.y = 2.2; g.add(label); g.userData.label = label; scene.add(g); return g;
 }
-const boss = createCharacter('贺思杰', 0x1565c0, 0, 0);
-const employees = [createCharacter('李明', 0x4caf50, -7, -5), createCharacter('王芳', 0xff9800, -7, 2), createCharacter('张伟', 0x9c27b0, 7, -5), createCharacter('陈静', 0xf44336, 1, 5), createCharacter('刘强', 0x00bcd4, -1, 5)];
-
-// Dual touch: left joystick + right look simultaneously (GTA5 style)
+const boss = createCharacter('贺思杰', 0x1565c0, 0, 12);
+const employees = [createCharacter('李明', 0x4caf50, -6, 8), createCharacter('王芳', 0xff9800, 6, 8), createCharacter('张伟', 0x9c27b0, -4, -4), createCharacter('陈静', 0xf44336, 4, -4)];
 const joystick = document.getElementById('joystick');
 const knob = document.getElementById('knob');
-let joyActive = false;
-let joyVec = { x: 0, y: 0 };
-const joyCenter = { x: 0, y: 0 };
-let joyTouchId = null;
-
-let yaw = 0, pitch = 0.25;
-let lookTouchId = null;
-let lastLookX = 0, lastLookY = 0;
-
+let joyActive = false, joyVec = {x:0,y:0}, joyTouchId = null;
+let yaw = 0, pitch = 0.2, lookTouchId = null, lastLookX = 0, lastLookY = 0;
 function getJoyCenter() {
   const rect = joystick.getBoundingClientRect();
-  joyCenter.x = rect.left + rect.width / 2;
-  joyCenter.y = rect.top + rect.height / 2;
+  return { x: rect.left + rect.width/2, y: rect.top + rect.height/2 };
 }
-
-function updateJoyFromTouch(touch) {
-  let dx = touch.clientX - joyCenter.x;
-  let dy = touch.clientY - joyCenter.y;
-  const max = 42;
-  const len = Math.sqrt(dx * dx + dy * dy);
-  if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
-  knob.style.transform = `translate(${dx}px, ${dy}px)`;
-  joyVec.x = dx / max;
-  joyVec.y = dy / max;
+function updateJoy(touch) {
+  const c = getJoyCenter();
+  let dx = touch.clientX - c.x, dy = touch.clientY - c.y;
+  const max = 42, len = Math.hypot(dx, dy);
+  if (len > max) { dx *= max/len; dy *= max/len; }
+  knob.style.transform = `translate(${dx}px,${dy}px)`;
+  joyVec.x = dx/max; joyVec.y = dy/max;
 }
-
-function handleTouchStart(e) {
-  for (const touch of e.changedTouches) {
-    const x = touch.clientX;
-    const y = touch.clientY;
-    const isLeft = x < window.innerWidth * 0.45;
-    const isRight = x > window.innerWidth * 0.4 && y < window.innerHeight * 0.7;
-    
-    if (isLeft && joyTouchId === null && y > window.innerHeight * 0.4) {
-      joyTouchId = touch.identifier;
-      joyActive = true;
-      getJoyCenter();
-      updateJoyFromTouch(touch);
-    } else if (isRight && lookTouchId === null) {
-      lookTouchId = touch.identifier;
-      lastLookX = x;
-      lastLookY = y;
+document.body.addEventListener('touchstart', e => {
+  for (const t of e.changedTouches) {
+    if (t.clientX < window.innerWidth*0.45 && t.clientY > window.innerHeight*0.35 && joyTouchId === null) {
+      joyTouchId = t.identifier; joyActive = true; updateJoy(t);
+    } else if (t.clientX > window.innerWidth*0.38 && lookTouchId === null) {
+      lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY;
     }
   }
-}
-
-function handleTouchMove(e) {
+}, {passive:false});
+document.body.addEventListener('touchmove', e => {
   e.preventDefault();
-  for (const touch of e.changedTouches) {
-    if (touch.identifier === joyTouchId) {
-      updateJoyFromTouch(touch);
-    } else if (touch.identifier === lookTouchId) {
-      const dx = touch.clientX - lastLookX;
-      const dy = touch.clientY - lastLookY;
-      yaw -= dx * 0.007;
-      pitch += dy * 0.005;
-      pitch = Math.max(-0.3, Math.min(0.7, pitch));
-      lastLookX = touch.clientX;
-      lastLookY = touch.clientY;
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) updateJoy(t);
+    else if (t.identifier === lookTouchId) {
+      yaw -= (t.clientX - lastLookX)*0.006;
+      pitch += (t.clientY - lastLookY)*0.004;
+      pitch = Math.max(-0.4, Math.min(0.8, pitch));
+      lastLookX = t.clientX; lastLookY = t.clientY;
     }
   }
-}
-
-function handleTouchEnd(e) {
-  for (const touch of e.changedTouches) {
-    if (touch.identifier === joyTouchId) {
-      joyTouchId = null;
-      joyActive = false;
-      joyVec = { x: 0, y: 0 };
-      knob.style.transform = 'translate(0, 0)';
-    } else if (touch.identifier === lookTouchId) {
-      lookTouchId = null;
-    }
+}, {passive:false});
+document.body.addEventListener('touchend', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) { joyTouchId = null; joyActive = false; joyVec = {x:0,y:0}; knob.style.transform = 'translate(0,0)'; }
+    if (t.identifier === lookTouchId) lookTouchId = null;
   }
-}
-
-document.body.addEventListener('touchstart', handleTouchStart, { passive: false });
-document.body.addEventListener('touchmove', handleTouchMove, { passive: false });
-document.body.addEventListener('touchend', handleTouchEnd);
-document.body.addEventListener('touchcancel', handleTouchEnd);
-
+});
 const dialogEl = document.getElementById('dialog');
 const statusEl = document.getElementById('status');
 let nearby = null;
 document.getElementById('interact').addEventListener('touchstart', e => {
-  e.preventDefault();
-  e.stopPropagation();
+  e.preventDefault(); e.stopPropagation();
   for (const emp of employees) {
-    if (boss.position.distanceTo(emp.position) < 2.4) { showDialog(emp); return; }
+    if (boss.position.distanceTo(emp.position) < 3) { showDialog(emp); return; }
   }
 });
 function showDialog(emp) {
   nearby = emp;
-  const tasks = ['写报告', '做PPT', '联系客户', '整理文件', '准备会议'];
-  const t = tasks[Math.floor(Math.random() * tasks.length)];
-  dialogEl.innerHTML = `<h3>${emp.userData.name}</h3><p>${emp.userData.working ? '正在干活...' : '老板好，有什么吩咐？'}</p><button onclick="assignTask('${t}')">安排：${t}</button><button onclick="closeDialog()">离开</button>`;
+  const tasks = ['写报告','做PPT','联系客户','整理文件','准备会议'];
+  const t = tasks[Math.floor(Math.random()*tasks.length)];
+  dialogEl.innerHTML = `<h3>${emp.userData.name}</h3><p>${emp.userData.working?'正在干活...':'老板好，有什么吩咐？'}</p><button onclick="assignTask('${t}')">安排：${t}</button><button onclick="closeDialog()">离开</button>`;
   dialogEl.style.display = 'block';
 }
 window.assignTask = function(task) {
   if (!nearby) return;
   nearby.userData.working = true;
-  nearby.children[0].material.emissive = new THREE.Color(0x333333);
   statusEl.textContent = nearby.userData.name + ' 正在：' + task;
   dialogEl.innerHTML = `<h3>${nearby.userData.name}</h3><p>好的，马上开始「${task}」！</p><button onclick="closeDialog()">好的</button>`;
-  setTimeout(() => {
-    if (nearby) { nearby.userData.working = false; nearby.children[0].material.emissive = new THREE.Color(0); statusEl.textContent = nearby.userData.name + ' 完成了'; }
-  }, 7000);
+  setTimeout(() => { if (nearby) { nearby.userData.working = false; statusEl.textContent = nearby.userData.name + ' 完成了'; } }, 6000);
 };
 window.closeDialog = function() { dialogEl.style.display = 'none'; nearby = null; };
-const clock = new THREE.Clock(); const speed = 4.2; const camDist = 8;
+const clock = new THREE.Clock();
+const speed = 5;
+const camDist = 10;
 function animate() {
   requestAnimationFrame(animate);
   const dt = clock.getDelta();
-  if (joyActive && (Math.abs(joyVec.x) > 0.05 || Math.abs(joyVec.y) > 0.05)) {
+  if (joyActive && (Math.abs(joyVec.x)>0.05 || Math.abs(joyVec.y)>0.05)) {
     const move = new THREE.Vector3(joyVec.x, 0, joyVec.y);
-    move.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    move.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
     move.multiplyScalar(speed * dt);
     boss.position.add(move);
-    if (move.length() > 0.01) boss.lookAt(boss.position.clone().add(move));
+    if (move.length()>0.01) boss.lookAt(boss.position.clone().add(move));
   }
-  boss.position.x = Math.max(-13, Math.min(13, boss.position.x));
-  boss.position.z = Math.max(-12, Math.min(12, boss.position.z));
-  const offset = new THREE.Vector3(Math.sin(yaw) * camDist, 4.8 + Math.sin(pitch) * 2.5, Math.cos(yaw) * camDist);
-  camera.position.lerp(boss.position.clone().add(offset), 0.18);
-  camera.lookAt(boss.position.clone().add(new THREE.Vector3(0, 1.5, 0)));
+  boss.position.x = Math.max(-230, Math.min(230, boss.position.x));
+  boss.position.z = Math.max(-230, Math.min(230, boss.position.z));
+  const offset = new THREE.Vector3(Math.sin(yaw)*camDist, 5 + Math.sin(pitch)*3, Math.cos(yaw)*camDist);
+  camera.position.lerp(boss.position.clone().add(offset), 0.15);
+  camera.lookAt(boss.position.clone().add(new THREE.Vector3(0,1.6,0)));
+  cars.forEach(c => {
+    c.position.z += c.userData.speed * c.userData.dir * dt;
+    if (Math.abs(c.position.z) > 220) c.userData.dir *= -1;
+  });
   employees.forEach(emp => {
-    if (!emp.userData.working && Math.random() < 0.003) {
-      emp.userData.target = new THREE.Vector3((Math.random() - 0.5) * 16, 0, (Math.random() - 0.5) * 14);
-    }
+    if (!emp.userData.working && Math.random()<0.002) emp.userData.target = new THREE.Vector3((Math.random()-0.5)*40, 0, (Math.random()-0.5)*40);
     if (emp.userData.target && !emp.userData.working) {
       const dir = emp.userData.target.clone().sub(emp.position);
-      if (dir.length() > 0.7) { dir.normalize().multiplyScalar(1.3 * dt); emp.position.add(dir); emp.lookAt(emp.position.clone().add(dir)); }
+      if (dir.length()>0.8) { dir.normalize().multiplyScalar(1.5*dt); emp.position.add(dir); emp.lookAt(emp.position.clone().add(dir)); }
     }
     emp.userData.label.lookAt(camera.position);
   });
@@ -231,7 +208,6 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
 });
 </script>
 </body>
